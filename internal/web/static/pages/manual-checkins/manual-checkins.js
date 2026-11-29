@@ -77,10 +77,19 @@ function limitForPoll() {
         if (window.confirm(`This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`)) {
             params.set('limit', resolved.suggested);
             const query = params.toString();
-            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
         }
     }
     return resolved.limit;
+}
+
+function includeUncheckedParam(value) {
+    if (!value) return 'true';
+    // strconv.ParseBool accepts 1/t/true and 0/f/false in any case; other
+    // values would 400 every poll, so fall back to the page default.
+    const lowered = value.toLowerCase();
+    if (lowered === '0' || lowered === 'f' || lowered === 'false') return 'false';
+    return 'true';
 }
 
 function buildManualCheckinsQuery() {
@@ -99,7 +108,7 @@ function buildManualCheckinsQuery() {
         query.set('limit', limit);
     }
 
-    query.set('include_unchecked', params.get('include_unchecked') || 'true');
+    query.set('include_unchecked', includeUncheckedParam(params.get('include_unchecked')));
     query.set('sort', 'created');
     return query.toString();
 }

@@ -1084,7 +1084,7 @@ function limitForPoll() {
         if (window.confirm(`This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`)) {
             params.set('limit', resolved.suggested);
             const query = params.toString();
-            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
         }
     }
     return resolved.limit;
@@ -1106,8 +1106,7 @@ async function fetchChildrenData() {
         let outParams = new URLSearchParams();
 
         const limit = limitForPoll()
-        const defaultLimit = Number(window.NWKidsConfig?.defaultLimit) || 100;
-        outParams.append('limit', limit || String(defaultLimit));
+        outParams.append('limit', limit || String(window.NWKidsApi.defaultLimit()));
 
         // Single unfiltered poll: location-group filtering is done client-side
         // so the overdue badge can see all kids regardless of filter. Only

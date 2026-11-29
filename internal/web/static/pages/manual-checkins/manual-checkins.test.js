@@ -103,6 +103,28 @@ describe('manual-checkins', () => {
         expect(window.location.search).toContain('limit=1000');
     });
 
+    it('keeps the URL hash when it rewrites the limit', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=abc#overdue' });
+        window.confirm = () => true;
+        window.buildManualCheckinsQuery();
+        expect(window.location.hash).toBe('#overdue');
+        expect(window.location.search).toContain('limit=100');
+    });
+
+    it('falls back to true for an unparseable include_unchecked', () => {
+        const window = loadWindow({ url: 'http://localhost/?include_unchecked=yes' });
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('include_unchecked')).toBe('true');
+    });
+
+    it('honors the ParseBool false spellings', () => {
+        for (const value of ['0', 'f', 'FALSE', 'False']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('false');
+        }
+    });
+
     it('keeps the URL when the user declines the limit fix', () => {
         const window = loadWindow({ url: 'http://localhost/?limit=0' });
         window.confirm = () => false;

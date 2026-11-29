@@ -461,5 +461,22 @@ describe('api', () => {
       window.NWKidsConfig = undefined;
       expect(window.NWKidsApi.resolveLimit('abc')).toEqual({ limit: 'abc', suggested: null });
     });
+
+    it('handles signs, leading zeros, whitespace, and overflow like the server', () => {
+      const window = loadWindow();
+      expect(window.NWKidsApi.resolveLimit('050')).toEqual({ limit: '050', suggested: null });
+      expect(window.NWKidsApi.resolveLimit('-0')).toEqual({ limit: '100', suggested: '100' });
+      expect(window.NWKidsApi.resolveLimit(' 5')).toEqual({ limit: '100', suggested: '100' });
+      expect(window.NWKidsApi.resolveLimit('999999999999999999999')).toEqual({ limit: '1000', suggested: '1000' });
+    });
+
+    it('caps the default and the fallback to the max', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { maxLimit: 50, defaultLimit: 100 };
+      expect(window.NWKidsApi.defaultLimit()).toBe(50);
+      expect(window.NWKidsApi.resolveLimit('abc')).toEqual({ limit: '50', suggested: '50' });
+      window.NWKidsConfig = undefined;
+      expect(window.NWKidsApi.defaultLimit()).toBe(100);
+    });
   });
 });

@@ -652,6 +652,36 @@ describe('checkoutsv1/checkouts', () => {
         expect(pollUrl).toContain('limit=50');
     });
 
+    it('prompts only once across polls', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?limit=0',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        let prompts = 0;
+        w.confirm = () => { prompts += 1; return false; };
+        await w.fetchChildrenData();
+        await w.fetchChildrenData();
+        expect(prompts).toBe(1);
+        const polls = urls.filter((url) => url.includes('/v1/checkins/checkouts'));
+        expect(polls).toHaveLength(2);
+        expect(polls[1]).toContain('limit=100');
+    });
+
+    it('does not prompt when the URL limit is valid', async () => {
+        const w = loadWindow({
+            url: 'http://localhost/?limit=50',
+            fetchImpl: async () => ({ ok: true, json: async () => [] })
+        });
+        let prompts = 0;
+        w.confirm = () => { prompts += 1; return false; };
+        await w.fetchChildrenData();
+        expect(prompts).toBe(0);
+    });
+
     it('uses the default limit when the URL limit is invalid and the user accepts', async () => {
         const urls = [];
         const w = loadWindow({
