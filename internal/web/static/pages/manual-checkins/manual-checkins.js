@@ -217,16 +217,36 @@ async function loadManualCheckins() {
     }
 }
 
+// The table's render state, wiped to a blank slate. Both bfcache handlers call
+// it, so the list of cleared state lives in one place.
+function resetManualCheckins() {
+    // The validator describes the pre-navigation payload. Sending it would earn
+    // a 304, and loadManualCheckins returns on a 304 without rendering, leaving
+    // the just-emptied table blank.
+    manualCheckinsEtag = null;
+    if (manualCheckinsBody) manualCheckinsBody.replaceChildren();
+}
+
+// pagehide with persisted fires before the browser freezes the page, and DOM
+// changes made there are part of the frozen snapshot. Wiping here, not only on
+// pageshow, is what stops the restored frame painting the pre-navigation rows.
+function handlePagehide(event) {
+    if (!event || !event.persisted) return;
+    resetManualCheckins();
+}
+
 // A back/forward cache restore brings back the DOM from before the navigation,
 // including children's names. The response headers cannot reach the bfcache, so
 // drop the rendered rows and let the API decide whether the session is valid.
 function handlePageshow(event) {
     if (!event || !event.persisted) return;
-    manualCheckinsEtag = null;
-    if (manualCheckinsBody) manualCheckinsBody.replaceChildren();
+    // Idempotent after handlePagehide, and the fallback for a browser that
+    // restores a page without firing pagehide with persisted.
+    resetManualCheckins();
     loadManualCheckins();
 }
 
+window.addEventListener('pagehide', handlePagehide);
 window.addEventListener('pageshow', handlePageshow);
 
 window.createManualCheckin = createManualCheckin;

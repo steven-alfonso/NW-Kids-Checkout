@@ -9,6 +9,7 @@ export function createState(overrides = {}) {
     children: defaultChildren(),
     groupsStatus: 200,
     groupsGate: null,
+    checkoutsStatus: 200,
     ignoreLimit: false,
     nextPollFailure: null,
     confirmStatus: 204,
@@ -119,6 +120,15 @@ export async function installFakeApi(page, initialState = createState()) {
     }
 
     if (path === '/v1/checkins/checkouts') {
+      if (state.checkoutsStatus !== 200) {
+        await route.fulfill({
+          status: state.checkoutsStatus,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'forced checkouts failure' })
+        });
+        return;
+      }
+
       if (state.nextPollFailure) {
         const mode = state.nextPollFailure;
         state.nextPollFailure = null;
