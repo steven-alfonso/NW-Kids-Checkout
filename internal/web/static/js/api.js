@@ -134,6 +134,60 @@ async function peekResponseText(response) {
   }
 }
 
+// The API rejects a checked_out_after window older than 24 hours. A stale
+// bookmark or a mistyped duration then makes the 3-second poll return 400
+// forever. Drop a value the API would reject so the server default applies.
+const MAX_CHECKED_OUT_AFTER_MS = 24 * 60 * 60 * 1000;
+// Leave room for the browser and server clocks to disagree by a few seconds.
+const CHECKED_OUT_AFTER_CLOCK_SKEW_MS = 60 * 1000;
+const DURATION_PART_RE = /^([+-]?)(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)$/;
+const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const DURATION_UNIT_MS = {
+  ns: 1e-6,
+  us: 1e-3,
+  'µs': 1e-3,
+  'μs': 1e-3,
+  ms: 1,
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000
+};
+
+/**
+ * Resolve a checked_out_after value to an epoch millisecond timestamp.
+ * Supports the simple Go durations the pages generate (-31m, -12h) and
+ * RFC3339 absolute times. Returns null for anything else.
+ */
+function checkedOutAfterTimestamp(value, now) {
+  const match = DURATION_PART_RE.exec(value);
+  if (match) {
+    const magnitude = Number(match[2]) * DURATION_UNIT_MS[match[3]];
+    return now + (match[1] === '-' ? -magnitude : magnitude);
+  }
+  if (!RFC3339_RE.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/**
+ * Return value when the API will accept it as a checked_out_after window,
+ * otherwise null. Callers omit null so the request falls back to the
+ * server's default window instead of failing every poll with a 400.
+ * @param {string|null|undefined} value
+ * @param {number} now epoch milliseconds, for tests
+ * @returns {string|null}
+ */
+function safeCheckedOutAfter(value, now = Date.now()) {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const at = checkedOutAfterTimestamp(trimmed, now);
+  if (at === null) return null;
+  if (at < now - MAX_CHECKED_OUT_AFTER_MS + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) {
+    return null;
+  }
+  return trimmed;
+}
+
 // Export for browser usage (via script tag)
 if (typeof globalThis !== "undefined") {
   if (!globalThis.NWKidsApi) {
@@ -145,6 +199,7 @@ if (typeof globalThis !== "undefined") {
   globalThis.fetchJsonWithETag = fetchJsonWithETag;
   globalThis.NWKidsApi.SessionExpiredError = SessionExpiredError;
   globalThis.SessionExpiredError = SessionExpiredError;
+  globalThis.NWKidsApi.safeCheckedOutAfter = safeCheckedOutAfter;
 }
 
 if (typeof window !== "undefined") {
@@ -152,6 +207,7 @@ if (typeof window !== "undefined") {
   window.fetchJson = globalThis.NWKidsApi.fetchJson;
   window.fetchJsonWithETag = globalThis.NWKidsApi.fetchJsonWithETag;
   window.SessionExpiredError = globalThis.NWKidsApi.SessionExpiredError;
+  window.safeCheckedOutAfter = globalThis.NWKidsApi.safeCheckedOutAfter;
 }
 
 // Export for Node.js/test usage
@@ -159,6 +215,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     fetchJson,
     fetchJsonWithETag,
-    SessionExpiredError
+    SessionExpiredError,
+    safeCheckedOutAfter
   };
 }

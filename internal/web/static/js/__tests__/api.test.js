@@ -328,4 +328,54 @@ describe('api', () => {
       await expect(window.fetchJson('/api')).rejects.toThrow('Request failed with status 400');
     });
   });
+
+  describe('safeCheckedOutAfter', () => {
+    const now = Date.parse('2026-11-29T15:00:00Z');
+
+    it('is exported to window', () => {
+      const window = loadWindow();
+      expect(typeof window.safeCheckedOutAfter).toBe('function');
+      expect(window.safeCheckedOutAfter).toBe(window.NWKidsApi.safeCheckedOutAfter);
+    });
+
+    it.each(['-31m', '-12h', '-23h', '-0s', ' -31m '])('keeps %s', (value) => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter(value, now)).toBe(value.trim());
+    });
+
+    it('keeps an absolute time inside the window', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-29T14:30:00Z', now)).toBe('2026-11-29T14:30:00Z');
+    });
+
+    it('keeps a future time', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-29T16:00:00Z', now)).toBe('2026-11-29T16:00:00Z');
+      expect(window.safeCheckedOutAfter('+1h', now)).toBe('+1h');
+    });
+
+    it('drops the stale -31000m bookmark', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('-31000m', now)).toBeNull();
+    });
+
+    it('drops an absolute time older than 24 hours', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-27T15:00:00Z', now)).toBeNull();
+    });
+
+    it('drops values the server cannot parse', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('yesterday', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-11-29', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('', now)).toBeNull();
+      expect(window.safeCheckedOutAfter(null, now)).toBeNull();
+    });
+
+    it('leaves a margin for clock skew at the 24 hour boundary', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('-24h', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-11-28T15:00:00Z', now)).toBeNull();
+    });
+  });
 });

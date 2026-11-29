@@ -78,6 +78,15 @@ describe('manual-checkins', () => {
         expect(params.get('limit')).toBe('50');
     });
 
+    it('falls back to the default when checked_out_after is stale', () => {
+        const window = loadWindow({
+            url: 'http://localhost/?checked_out_after=-31000m'
+        });
+        const query = window.buildManualCheckinsQuery();
+        const params = new URLSearchParams(query);
+        expect(params.get('checked_out_after')).toBe('-12h');
+    });
+
     it('formats checked out timestamps', () => {
         const window = loadWindow();
         expect(window.formatCheckedOutAt('')).toBe('—');
