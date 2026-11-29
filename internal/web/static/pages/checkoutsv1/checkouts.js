@@ -1097,7 +1097,7 @@ async function fetchChildrenData() {
         // Single unfiltered poll: location-group filtering is done client-side
         // so the overdue badge can see all kids regardless of filter. Only
         // non-group params are forwarded.
-        const checkedOutAfter = params.get('checked_out_after')
+        const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after'))
         if (checkedOutAfter) outParams.append('checked_out_after', checkedOutAfter);
 
         const fetchSignature = window.location.search;

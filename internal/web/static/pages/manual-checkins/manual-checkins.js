@@ -70,7 +70,7 @@ function buildManualCheckinsQuery() {
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams();
 
-    const checkedOutAfter = params.get('checked_out_after') || DEFAULT_CHECKED_OUT_AFTER;
+    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after')) || DEFAULT_CHECKED_OUT_AFTER;
     query.set('checked_out_after', checkedOutAfter);
 
     if (params.get('limit')) {

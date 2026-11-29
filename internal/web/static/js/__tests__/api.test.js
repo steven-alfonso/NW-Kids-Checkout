@@ -11,6 +11,11 @@ function loadWindow() {
     runScripts: 'dangerously',
     url: 'http://localhost/'
   });
+  // The server injects this before loading api.js; mirror that here.
+  dom.window.NWKidsConfig = {
+    maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+    checkedOutAfterBypass: false
+  };
   dom.window.eval(script);
   return dom.window;
 }
@@ -326,6 +331,98 @@ describe('api', () => {
       });
 
       await expect(window.fetchJson('/api')).rejects.toThrow('Request failed with status 400');
+    });
+  });
+
+  describe('safeCheckedOutAfter', () => {
+    const now = Date.parse('2026-11-29T15:00:00Z');
+
+    it('is exported to window', () => {
+      const window = loadWindow();
+      expect(typeof window.safeCheckedOutAfter).toBe('function');
+      expect(window.safeCheckedOutAfter).toBe(window.NWKidsApi.safeCheckedOutAfter);
+    });
+
+    it.each(['-31m', '-12h', '-23h', '-0s', ' -31m '])('keeps %s', (value) => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter(value, now)).toBe(value.trim());
+    });
+
+    it.each(['-1h30m', '-2h45m', '-500ms', '.5h', '0', '-0', '+0', '0s'])('keeps %s', (value) => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter(value, now)).toBe(value);
+    });
+
+    it('keeps an absolute time inside the window', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-29T14:30:00Z', now)).toBe('2026-11-29T14:30:00Z');
+      expect(window.safeCheckedOutAfter('2026-11-29T16:00:00+02:00', now)).toBe('2026-11-29T16:00:00+02:00');
+    });
+
+    it('keeps a future time', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-29T16:00:00Z', now)).toBe('2026-11-29T16:00:00Z');
+      expect(window.safeCheckedOutAfter('+1h', now)).toBe('+1h');
+    });
+
+    it('drops the stale -31000m bookmark', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('-31000m', now)).toBeNull();
+    });
+
+    it('keeps an out-of-window value when the server bypass is on', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { checkedOutAfterBypass: true };
+      expect(window.safeCheckedOutAfter('-31000m', now)).toBe('-31000m');
+      expect(window.safeCheckedOutAfter('2026-11-01T00:00:00Z', now)).toBe('2026-11-01T00:00:00Z');
+    });
+
+    it('still drops unparseable values when the bypass is on', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { checkedOutAfterBypass: true };
+      expect(window.safeCheckedOutAfter('yesterday', now)).toBeNull();
+    });
+
+    it('uses the max window the server injected', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { maxCheckedOutAfterMs: 60 * 60 * 1000, checkedOutAfterBypass: false };
+      expect(window.safeCheckedOutAfter('-31m', now)).toBe('-31m');
+      expect(window.safeCheckedOutAfter('-2h', now)).toBeNull();
+    });
+
+    it('forwards the value when the page has no server config', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = undefined;
+      expect(window.safeCheckedOutAfter('-31m', now)).toBe('-31m');
+    });
+
+    it('drops an absolute time older than 24 hours', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('2026-11-27T15:00:00Z', now)).toBeNull();
+    });
+
+    it('drops values the server cannot parse', () => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter('yesterday', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-11-29', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('', now)).toBeNull();
+      expect(window.safeCheckedOutAfter(null, now)).toBeNull();
+      // time.ParseDuration and time.Parse reject these; Date.parse normalizes
+      // the date ones, so the page has to range-check them itself.
+      expect(window.safeCheckedOutAfter('100000000000000000000h', now)).toBeNull();
+      // The largest duration int64 nanoseconds can hold is still valid.
+      expect(window.safeCheckedOutAfter('9223372036854ms', now)).toBe('9223372036854ms');
+      expect(window.safeCheckedOutAfter('2026-02-31T10:00:00Z', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-11-29T24:00:00Z', now)).toBeNull();
+    });
+
+    it('mirrors the server for durations and leaves a margin for absolute times', () => {
+      const window = loadWindow();
+      // The server re-anchors a duration to its own clock, so -24h is accepted.
+      expect(window.safeCheckedOutAfter('-24h', now)).toBe('-24h');
+      expect(window.safeCheckedOutAfter('-24h1s', now)).toBeNull();
+      // An absolute timestamp depends on both clocks.
+      expect(window.safeCheckedOutAfter('2026-11-28T15:00:00Z', now)).toBeNull();
     });
   });
 });

@@ -50,6 +50,11 @@ function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
             }
         };
     }
+    // The server injects this into the page shell before the scripts run.
+    dom.window.NWKidsConfig = {
+        maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        checkedOutAfterBypass: false
+    };
     dom.window.eval(apiScript);
     dom.window.eval(script);
     return dom.window;
@@ -76,6 +81,15 @@ describe('manual-checkins', () => {
         expect(params.get('include_unchecked')).toBe('false');
         expect(params.get('sort')).toBe('created');
         expect(params.get('limit')).toBe('50');
+    });
+
+    it('falls back to the default when checked_out_after is stale', () => {
+        const window = loadWindow({
+            url: 'http://localhost/?checked_out_after=-31000m'
+        });
+        const query = window.buildManualCheckinsQuery();
+        const params = new URLSearchParams(query);
+        expect(params.get('checked_out_after')).toBe('-12h');
     });
 
     it('formats checked out timestamps', () => {

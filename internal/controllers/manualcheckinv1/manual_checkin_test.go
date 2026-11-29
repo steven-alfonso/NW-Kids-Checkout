@@ -666,6 +666,10 @@ func TestController_ManualCheckinsPage_ServerRenderedMenu(t *testing.T) {
 	require.NoError(t, err)
 	html := string(body)
 
+	// The page reads its checked_out_after cap from the injected config, so a
+	// handler that stops injecting it must fail here.
+	assert.Contains(t, html, fmt.Sprintf("maxCheckedOutAfterMs:%d", maxManualCheckinsWindow.Milliseconds()))
+
 	// setupAuthedApp sets role=admin, so admin and logout links are rendered.
 	assert.Contains(t, html, `id="menu-button"`)
 	assert.Contains(t, html, `id="kebab-menu"`)

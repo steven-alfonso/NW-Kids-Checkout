@@ -7,7 +7,9 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed *
@@ -120,4 +122,16 @@ var allowedExt = map[string]struct{}{
 	".webp": {},
 	".avif": {},
 	".ico":  {},
+}
+
+// InjectRuntimeConfig inserts the settings the pages read from
+// window.NWKidsConfig after <head>. The checkouts and manual check-ins pages
+// pre-check checked_out_after against the server's max window; the dev bypass
+// makes the server accept an older window, so the client must not drop one the
+// server would take.
+func InjectRuntimeConfig(html string, maxCheckedOutAfter time.Duration, checkedOutAfterBypass bool) string {
+	script := "<script>window.NWKidsConfig={maxCheckedOutAfterMs:" +
+		strconv.FormatInt(maxCheckedOutAfter.Milliseconds(), 10) +
+		",checkedOutAfterBypass:" + strconv.FormatBool(checkedOutAfterBypass) + "}</script>"
+	return strings.Replace(html, "<head>", "<head>\n"+script, 1)
 }

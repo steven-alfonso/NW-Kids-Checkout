@@ -58,6 +58,11 @@ function loadWindow({ html, url = 'http://localhost/', fetchImpl, navigationLog 
     }));
     dom.window.setInterval = () => 0;
     dom.window.requestAnimationFrame = () => 0;
+    // The server injects this into the page shell before the scripts run.
+    dom.window.NWKidsConfig = {
+        maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        checkedOutAfterBypass: false
+    };
     // Before eval, so the script below captures the stub rather than jsdom's
     // unimplemented window.scrollTo, which prints "Not implemented" to stderr
     // every time the overdue sheet opens or closes.
@@ -599,6 +604,35 @@ describe('checkoutsv1/checkouts', () => {
         w.history.replaceState(null, '', '?location_group_id=2');
         await w.fetchChildrenData();
         expect(w.__test.getFlashChildIds().size).toBe(0);
+    });
+
+    it('omits a checked_out_after the API would reject', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?checked_out_after=-31000m',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        await w.fetchChildrenData();
+        const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
+        expect(pollUrl).toBeDefined();
+        expect(pollUrl).not.toContain('checked_out_after');
+    });
+
+    it('forwards a checked_out_after inside the window', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?checked_out_after=-31m',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        await w.fetchChildrenData();
+        const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
+        expect(pollUrl).toContain('checked_out_after=-31m');
     });
 
     it('renders child-card-flash class for flashing ids', () => {
