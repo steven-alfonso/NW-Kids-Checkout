@@ -11,6 +11,11 @@ function loadWindow() {
     runScripts: 'dangerously',
     url: 'http://localhost/'
   });
+  // The server injects this before loading api.js; mirror that here.
+  dom.window.NWKidsConfig = {
+    maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+    checkedOutAfterBypass: false
+  };
   dom.window.eval(script);
   return dom.window;
 }
@@ -376,6 +381,19 @@ describe('api', () => {
       const window = loadWindow();
       window.NWKidsConfig = { checkedOutAfterBypass: true };
       expect(window.safeCheckedOutAfter('yesterday', now)).toBeNull();
+    });
+
+    it('uses the max window the server injected', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { maxCheckedOutAfterMs: 60 * 60 * 1000, checkedOutAfterBypass: false };
+      expect(window.safeCheckedOutAfter('-31m', now)).toBe('-31m');
+      expect(window.safeCheckedOutAfter('-2h', now)).toBeNull();
+    });
+
+    it('drops the value when the page has no server config', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = undefined;
+      expect(window.safeCheckedOutAfter('-31m', now)).toBeNull();
     });
 
     it('drops an absolute time older than 24 hours', () => {

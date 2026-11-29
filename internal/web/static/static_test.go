@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/filesystem"
@@ -547,18 +548,18 @@ func near(a, b, tol uint8) bool {
 func TestInjectRuntimeConfig(t *testing.T) {
 	const page = "<!doctype html><html><head><title>x</title></head><body></body></html>"
 
-	on := InjectRuntimeConfig(page, true)
-	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={checkedOutAfterBypass:true}</script>")
+	on := InjectRuntimeConfig(page, 24*time.Hour, true)
+	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={maxCheckedOutAfterMs:86400000,checkedOutAfterBypass:true}</script>")
 	require.Contains(t, on, "<title>x</title>")
 	require.Equal(t, 1, strings.Count(on, "NWKidsConfig"))
 
-	off := InjectRuntimeConfig(page, false)
-	require.Contains(t, off, "<script>window.NWKidsConfig={checkedOutAfterBypass:false}</script>")
+	off := InjectRuntimeConfig(page, time.Hour, false)
+	require.Contains(t, off, "<script>window.NWKidsConfig={maxCheckedOutAfterMs:3600000,checkedOutAfterBypass:false}</script>")
 	require.NotContains(t, off, "checkedOutAfterBypass:true")
 
 	// A shell without <head> is left alone rather than corrupted.
 	const noHead = "<!doctype html><html><body></body></html>"
-	require.Equal(t, noHead, InjectRuntimeConfig(noHead, true))
+	require.Equal(t, noHead, InjectRuntimeConfig(noHead, 24*time.Hour, true))
 }
 
 // The two shells that read checkedOutAfterBypass must actually contain <head>,
@@ -568,7 +569,8 @@ func TestInjectRuntimeConfigRealShells(t *testing.T) {
 		"pages/checkoutsv1/checkouts.html",
 		"pages/manual-checkins/index.html",
 	} {
-		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), true))
-		require.Contains(t, got, "window.NWKidsConfig={checkedOutAfterBypass:true}", name)
+		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), 24*time.Hour, true))
+		require.Contains(t, got, "maxCheckedOutAfterMs:86400000", name)
+		require.Contains(t, got, "window.NWKidsConfig={maxCheckedOutAfterMs:86400000,checkedOutAfterBypass:true}", name)
 	}
 }

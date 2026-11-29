@@ -126,7 +126,7 @@ func (controller *Controller) checkoutsWeb(c *fiber.Ctx) error {
 			return fiber.ErrInternalServerError
 		}
 		html = strings.Replace(html, menu.Placeholder, menuHTML, 1)
-		html = static.InjectRuntimeConfig(html, checkedOutAfterBypassed())
+		html = static.InjectRuntimeConfig(html, maxCheckoutsWindow, checkedOutAfterBypassed())
 
 		var htmlStream io.Reader = strings.NewReader(html)
 		if static.IsDev() {

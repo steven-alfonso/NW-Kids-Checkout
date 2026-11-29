@@ -134,10 +134,10 @@ async function peekResponseText(response) {
   }
 }
 
-// The API rejects a checked_out_after window older than 24 hours. A stale
-// bookmark or a mistyped duration then makes the 3-second poll return 400
+// The API rejects a checked_out_after window older than its configured max. A
+// stale bookmark or a mistyped duration then makes the 3-second poll return 400
 // forever. Drop a value the API would reject so the server default applies.
-const MAX_CHECKED_OUT_AFTER_MS = 24 * 60 * 60 * 1000;
+// The max comes from window.NWKidsConfig, not this file.
 // Leave room for the browser and server clocks to disagree, and for the delay
 // between this page computing a duration and the server anchoring the same
 // window to its own clock.
@@ -222,11 +222,14 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   const durationMs = parseGoDurationMs(trimmed);
   const at = durationMs !== null ? now + durationMs : parseRFC3339Ms(trimmed);
   if (at === null) return null;
-  // The server sets this from BYPASS_CHECKED_OUT_AFTER_LIMIT, so a dev build
-  // can accept a window older than the production cap.
+  // The server sets these from its max window and
+  // BYPASS_CHECKED_OUT_AFTER_LIMIT. Without the max, drop the value rather
+  // than risk a poll that 400s forever.
+  const maxMs = Number(globalThis.NWKidsConfig?.maxCheckedOutAfterMs);
   const bypass = globalThis.NWKidsConfig?.checkedOutAfterBypass === true;
-  if (!bypass && at < now - MAX_CHECKED_OUT_AFTER_MS + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) {
-    return null;
+  if (!bypass) {
+    if (!Number.isFinite(maxMs) || maxMs <= 0) return null;
+    if (at < now - maxMs + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) return null;
   }
   return trimmed;
 }

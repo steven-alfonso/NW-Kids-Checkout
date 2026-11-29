@@ -58,6 +58,11 @@ function loadWindow({ html, url = 'http://localhost/', fetchImpl, navigationLog 
     }));
     dom.window.setInterval = () => 0;
     dom.window.requestAnimationFrame = () => 0;
+    // The server injects this into the page shell before the scripts run.
+    dom.window.NWKidsConfig = {
+        maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        checkedOutAfterBypass: false
+    };
     // Before eval, so the script below captures the stub rather than jsdom's
     // unimplemented window.scrollTo, which prints "Not implemented" to stderr
     // every time the overdue sheet opens or closes.

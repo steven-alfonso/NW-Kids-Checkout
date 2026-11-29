@@ -50,6 +50,11 @@ function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
             }
         };
     }
+    // The server injects this into the page shell before the scripts run.
+    dom.window.NWKidsConfig = {
+        maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        checkedOutAfterBypass: false
+    };
     dom.window.eval(apiScript);
     dom.window.eval(script);
     return dom.window;
