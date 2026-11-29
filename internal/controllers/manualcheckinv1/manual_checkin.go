@@ -270,6 +270,7 @@ func (controller *Controller) ManualCheckinsPage(c *fiber.Ctx) error {
 		return fiber.ErrInternalServerError
 	}
 	html := strings.Replace(string(content), menu.Placeholder, menuHTML, 1)
+	html = static.InjectRuntimeConfig(html, checkedOutAfterBypassed())
 
 	// The page embeds no child data, but it is the authenticated shell that
 	// loads the PII poll, so keep it no-store as defense in depth and consistent

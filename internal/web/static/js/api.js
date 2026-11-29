@@ -182,7 +182,10 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   const trimmed = value.trim();
   const at = checkedOutAfterTimestamp(trimmed, now);
   if (at === null) return null;
-  if (at < now - MAX_CHECKED_OUT_AFTER_MS + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) {
+  // The server sets this from BYPASS_CHECKED_OUT_AFTER_LIMIT, so a dev build
+  // can accept a window older than the production cap.
+  const bypass = globalThis.NWKidsConfig?.checkedOutAfterBypass === true;
+  if (!bypass && at < now - MAX_CHECKED_OUT_AFTER_MS + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) {
     return null;
   }
   return trimmed;

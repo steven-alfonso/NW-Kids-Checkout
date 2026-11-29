@@ -359,6 +359,19 @@ describe('api', () => {
       expect(window.safeCheckedOutAfter('-31000m', now)).toBeNull();
     });
 
+    it('keeps an out-of-window value when the server bypass is on', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { checkedOutAfterBypass: true };
+      expect(window.safeCheckedOutAfter('-31000m', now)).toBe('-31000m');
+      expect(window.safeCheckedOutAfter('2026-11-01T00:00:00Z', now)).toBe('2026-11-01T00:00:00Z');
+    });
+
+    it('still drops unparseable values when the bypass is on', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { checkedOutAfterBypass: true };
+      expect(window.safeCheckedOutAfter('yesterday', now)).toBeNull();
+    });
+
     it('drops an absolute time older than 24 hours', () => {
       const window = loadWindow();
       expect(window.safeCheckedOutAfter('2026-11-27T15:00:00Z', now)).toBeNull();

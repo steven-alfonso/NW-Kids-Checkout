@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
@@ -541,4 +542,17 @@ func near(a, b, tol uint8) bool {
 		d = -d
 	}
 	return d <= int(tol)
+}
+
+func TestInjectRuntimeConfig(t *testing.T) {
+	const page = "<!doctype html><html><head><title>x</title></head><body></body></html>"
+
+	on := InjectRuntimeConfig(page, true)
+	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={checkedOutAfterBypass:true}</script>")
+	require.Contains(t, on, "<title>x</title>")
+	require.Equal(t, 1, strings.Count(on, "NWKidsConfig"))
+
+	off := InjectRuntimeConfig(page, false)
+	require.Contains(t, off, "<script>window.NWKidsConfig={checkedOutAfterBypass:false}</script>")
+	require.NotContains(t, off, "checkedOutAfterBypass:true")
 }
