@@ -67,7 +67,8 @@ describe('manual-checkins', () => {
         const window = loadWindow();
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
-        expect(params.get('checked_out_after')).toBe('-12h');
+        // The server applies its own checked_out_after default when omitted.
+        expect(params.get('checked_out_after')).toBe(null);
         expect(params.get('include_unchecked')).toBe('true');
         expect(params.get('sort')).toBe('created');
         expect(params.get('limit')).toBe(null);
@@ -85,13 +86,13 @@ describe('manual-checkins', () => {
         expect(params.get('limit')).toBe('50');
     });
 
-    it('falls back to the default when checked_out_after is stale', () => {
+    it('drops a stale checked_out_after so the server applies its default', () => {
         const window = loadWindow({
             url: 'http://localhost/?checked_out_after=-31000m'
         });
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
-        expect(params.get('checked_out_after')).toBe('-12h');
+        expect(params.get('checked_out_after')).toBe(null);
     });
 
     it('clamps an invalid limit and offers to rewrite the URL', () => {

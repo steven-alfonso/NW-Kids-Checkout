@@ -1106,11 +1106,8 @@ async function fetchChildrenData() {
         let outParams = new URLSearchParams();
 
         const limit = limitForPoll()
-        if (limit) {
-            outParams.append('limit', limit);
-        } else {
-            outParams.append('limit', '100');
-        }
+        const defaultLimit = Number(window.NWKidsConfig?.defaultLimit) || 100;
+        outParams.append('limit', limit || String(defaultLimit));
 
         // Single unfiltered poll: location-group filtering is done client-side
         // so the overdue badge can see all kids regardless of filter. Only

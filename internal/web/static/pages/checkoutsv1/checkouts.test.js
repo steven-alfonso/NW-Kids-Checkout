@@ -637,6 +637,21 @@ describe('checkoutsv1/checkouts', () => {
         expect(pollUrl).toContain('checked_out_after=-31m');
     });
 
+    it('uses the default limit the server injected when the URL omits one', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        w.NWKidsConfig = { ...w.NWKidsConfig, defaultLimit: 50 };
+        await w.fetchChildrenData();
+        const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
+        expect(pollUrl).toContain('limit=50');
+    });
+
     it('uses the default limit when the URL limit is invalid and the user accepts', async () => {
         const urls = [];
         const w = loadWindow({

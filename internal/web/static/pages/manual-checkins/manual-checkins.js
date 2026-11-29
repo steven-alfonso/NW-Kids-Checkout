@@ -9,7 +9,6 @@ const manualFirstName = document.getElementById('manual-first-name');
 const manualLastName = document.getElementById('manual-last-name');
 const manualSubmitButton = document.getElementById('manual-checkin-submit');
 
-const DEFAULT_CHECKED_OUT_AFTER = '-12h';
 const MANUAL_CHECKINS_REFRESH_INTERVAL_MS = 5000;
 let manualCheckinsController = null;
 let manualCheckinsEtag = null;
@@ -88,8 +87,12 @@ function buildManualCheckinsQuery() {
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams();
 
-    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after')) || DEFAULT_CHECKED_OUT_AFTER;
-    query.set('checked_out_after', checkedOutAfter);
+    // Omit the window when the URL has none: the server applies its own
+    // default, so the two cannot drift.
+    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after'));
+    if (checkedOutAfter) {
+        query.set('checked_out_after', checkedOutAfter);
+    }
 
     const limit = limitForPoll();
     if (limit) {
