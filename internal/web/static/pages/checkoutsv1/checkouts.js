@@ -1209,8 +1209,11 @@ async function fetchChildrenData() {
             dom.childrenList.scrollTop = 0;
         }
     } finally {
-        API_CALL_BLOCKS.fetchChildrenData = false;
+        // Only the request that still owns the slot may release the guard: an
+        // aborted predecessor settling late must not let the 3s interval abort
+        // the replacement fetch the restore just started.
         if (childrenFetchController === controller) {
+            API_CALL_BLOCKS.fetchChildrenData = false;
             childrenFetchController = null;
         }
     }
@@ -1331,6 +1334,68 @@ function updateAllTimes() {
     updateTimes();
     updateOverdueUI();
 }
+
+// The board's render surfaces, wiped to a blank slate. Both bfcache handlers
+// call it, so the list of state cleared for a restore lives in one place.
+function resetBoardState() {
+    childrenData = [];
+    knownChildIds = new Set();
+    lastListSignature = null;
+    clearFlashStyles();
+    // The validator describes the pre-navigation payload, which is no longer
+    // what is on screen. Sending it would earn a 304 and leave the cleared
+    // board showing "No children called yet".
+    checkoutsEtag = null;
+    // An optimistic confirm outranks the server in isChildConfirmed. It belongs
+    // to the payload being discarded, and the PATCH it stood in for can have
+    // died with the navigation it was racing.
+    confirmationOverrides.clear();
+    if (dom.childrenList) dom.childrenList.replaceChildren();
+
+    // The overdue drawer keeps its own DOM and render state; clearing only the
+    // main list would leave the restored rows visible in the drawer. Close it
+    // first: a drawer left flagged open would later filter a fresh poll against
+    // the emptied render set and claim "No overdue" while the badge counts one.
+    if (isOverdueSheetOpen) closeOverdueSheet();
+    if (dom.overdueSheetList) dom.overdueSheetList.replaceChildren();
+    lastSheetSignature = null;
+    drawerRenderedIds = new Set();
+    overdueRetainedIds.clear();
+    lastOverdueCount = 0;
+    const countEl = document.getElementById('overdue-sheet-count');
+    if (countEl) countEl.textContent = 'No overdue';
+    if (dom.overdueBadge) {
+        dom.overdueBadge.classList.add('hidden');
+        dom.overdueBadge.textContent = 'overdue';
+        dom.overdueBadge.setAttribute('aria-label', 'No overdue checkouts');
+    }
+}
+
+// pagehide with persisted fires before the browser freezes the page, and DOM
+// changes made there are part of the frozen snapshot. Wiping here, not only on
+// pageshow, is what stops the restored frame painting the pre-navigation board
+// until pageshow runs.
+function handlePagehide(event) {
+    if (!event || !event.persisted) return;
+    resetBoardState();
+}
+
+// A back/forward cache restore brings back the DOM from before the navigation,
+// including children's names and checkout data. The response headers cannot
+// reach the bfcache, so drop the rendered rows and let the API decide whether
+// the session is still valid.
+function handlePageshow(event) {
+    if (!event || !event.persisted) return;
+    // Idempotent after handlePagehide, and the fallback for a browser that
+    // restores a page without firing pagehide with persisted.
+    resetBoardState();
+    if (childrenFetchController) childrenFetchController.abort();
+    API_CALL_BLOCKS.fetchChildrenData = false;
+    fetchChildrenData();
+}
+
+window.addEventListener('pagehide', handlePagehide);
+window.addEventListener('pageshow', handlePageshow);
 
 // Initialize and start periodic updates
 document.addEventListener('DOMContentLoaded', function () {

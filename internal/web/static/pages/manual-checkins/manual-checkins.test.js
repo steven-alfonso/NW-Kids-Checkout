@@ -8,10 +8,13 @@ const apiScriptPath = path.resolve(process.cwd(), 'internal/web/static/js/api.js
 const script = fs.readFileSync(scriptPath, 'utf8');
 const apiScript = fs.readFileSync(apiScriptPath, 'utf8');
 
-function loadWindow({ url = 'http://localhost/' } = {}) {
+function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
     const virtualConsole = new VirtualConsole();
     virtualConsole.on('jsdomError', (e) => {
-        if (e.message.includes('Not implemented: navigation')) return;
+        if (e.message.includes('Not implemented: navigation')) {
+            if (navigationLog) navigationLog.push(e.message);
+            return;
+        }
         console.error(e);
     });
     const dom = new JSDOM(`<!doctype html>
@@ -82,6 +85,131 @@ describe('manual-checkins', () => {
         const value = '2024-01-01T00:00:00Z';
         const expected = new window.Date(value).toLocaleString();
         expect(window.formatCheckedOutAt(value)).toBe(expected);
+    });
+
+    it('clears the rendered rows and refetches on a bfcache restore', async () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        const calls = [];
+        window.fetch = async (url, opts = {}) => {
+            if (!String(url).includes('/v1/checkins/manual-checkins')) {
+                return {ok: true, status: 200, json: async () => []};
+            }
+            calls.push(opts.headers || {});
+            return {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [
+                    {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+                ]
+            };
+        };
+
+        await new Promise(resolve => setTimeout(resolve, 10));
+        const before = calls.length;
+        expect(before).toBeGreaterThan(0);
+        expect(body.textContent).toContain('Ada');
+
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        // Rows are gone before the refetch resolves, so the stale name cannot
+        // stay on screen while the API is asked about the session.
+        expect(body.childNodes.length).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // The validator described the pre-navigation payload, so sending it
+        // would earn a 304 against the cleared rows.
+        expect(calls.length).toBeGreaterThan(before);
+        expect(calls.slice(before).every(headers => headers['If-None-Match'] === undefined)).toBe(true);
+        expect(body.textContent).toContain('Ada');
+    });
+
+    it('leaves the rendered rows alone on a pageshow that is not a bfcache restore', () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        window.renderManualCheckins([
+            {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+        ]);
+
+        let fetchCount = 0;
+        window.fetch = async (url) => {
+            if (String(url).includes('/v1/checkins/manual-checkins')) fetchCount++;
+            return {ok: true, status: 200, json: async () => []};
+        };
+
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: false});
+        window.dispatchEvent(event);
+
+        expect(body.textContent).toContain('Ada');
+        expect(fetchCount).toBe(0);
+    });
+
+    it('empties the table when the page is stored in the bfcache', () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        window.renderManualCheckins([
+            {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+        ]);
+
+        let fetchCount = 0;
+        window.fetch = async (url) => {
+            if (String(url).includes('/v1/checkins/manual-checkins')) fetchCount++;
+            return {ok: true, status: 200, json: async () => []};
+        };
+
+        const event = new window.Event('pagehide');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        // pagehide runs before the browser freezes the page, so the snapshot is
+        // already empty and the restore cannot paint the pre-navigation rows.
+        expect(body.childNodes.length).toBe(0);
+        expect(fetchCount).toBe(0);
+    });
+
+    it('sends the user to the login page when the restore refetch finds no session', async () => {
+        const navigations = [];
+        const window = loadWindow({navigationLog: navigations});
+        const body = window.document.getElementById('manual-checkins-body');
+        const row = {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'};
+        let status = 200;
+        window.fetch = async () => status === 200
+            ? {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [row]
+            }
+            : {
+                ok: false,
+                status: 401,
+                headers: {get: () => null},
+                json: async () => ({error: 'Unauthorized'})
+            };
+
+        // Let the load-time fetch finish before arming the 401, so the restore
+        // is what discovers the dead session.
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(body.textContent).toContain('Ada');
+        expect(navigations).toHaveLength(0);
+
+        status = 401;
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        expect(body.childNodes.length).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // A 401 takes the SessionExpired branch, which redirects and returns
+        // before the generic error banner is written.
+        expect(navigations).toHaveLength(1);
+        expect(window.document.getElementById('page-status').textContent).toBe('');
+        expect(body.childNodes.length).toBe(0);
     });
 
     it('renders a zero-state message', () => {

@@ -38,3 +38,30 @@ test('revalidates an unchanged poll without re-rendering rows', async ({
     )
   ).toBe(true);
 });
+
+test('redirects to login when a bfcache restore finds no session', async ({
+  page
+}, testInfo) => {
+  const state = createState();
+  await installFakeApi(page, state);
+  await page.clock.install({ time: BASE_TIME });
+  await page.clock.pauseAt(BASE_TIME);
+  await page.goto(testInfo.project.metadata.pagePath);
+  await expect(page.locator('#children-list .child-time')).toHaveCount(7);
+
+  // The session is dead by the time the browser brings the page back.
+  state.checkoutsStatus = 401;
+
+  await Promise.all([
+    page.waitForURL(/\/login\?next=/),
+    page.evaluate(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true })
+      );
+    })
+  ]);
+
+  expect(page.url()).toContain(
+    `next=${encodeURIComponent(testInfo.project.metadata.pagePath)}`
+  );
+});
