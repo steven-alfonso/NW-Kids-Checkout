@@ -390,10 +390,10 @@ describe('api', () => {
       expect(window.safeCheckedOutAfter('-2h', now)).toBeNull();
     });
 
-    it('drops the value when the page has no server config', () => {
+    it('forwards the value when the page has no server config', () => {
       const window = loadWindow();
       window.NWKidsConfig = undefined;
-      expect(window.safeCheckedOutAfter('-31m', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('-31m', now)).toBe('-31m');
     });
 
     it('drops an absolute time older than 24 hours', () => {

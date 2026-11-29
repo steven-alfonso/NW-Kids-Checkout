@@ -223,12 +223,12 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   const at = durationMs !== null ? now + durationMs : parseRFC3339Ms(trimmed);
   if (at === null) return null;
   // The server sets these from its max window and
-  // BYPASS_CHECKED_OUT_AFTER_LIMIT. Without the max, drop the value rather
-  // than risk a poll that 400s forever.
+  // BYPASS_CHECKED_OUT_AFTER_LIMIT. If it injected no max (for example, the
+  // page is served without the Go handler), forward the value unchanged: the
+  // server still enforces its own cap.
   const maxMs = Number(globalThis.NWKidsConfig?.maxCheckedOutAfterMs);
   const bypass = globalThis.NWKidsConfig?.checkedOutAfterBypass === true;
-  if (!bypass) {
-    if (!Number.isFinite(maxMs) || maxMs <= 0) return null;
+  if (!bypass && Number.isFinite(maxMs) && maxMs > 0) {
     // A duration is sent as text and re-anchored to the server's clock on
     // arrival, so the comparison needs no margin. An absolute timestamp does:
     // the two clocks disagree and the request takes time to arrive.
