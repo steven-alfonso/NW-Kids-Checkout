@@ -217,12 +217,12 @@ async function loadManualCheckins() {
     }
 }
 
-// The table's render state, wiped to a blank slate. Both bfcache handlers call
+// The rendered rows, wiped to a blank slate. Both bfcache handlers call
 // it, so the list of cleared state lives in one place.
 function resetManualCheckins() {
     // The validator describes the pre-navigation payload. Sending it would earn
     // a 304, and loadManualCheckins returns on a 304 without rendering, leaving
-    // the just-emptied table blank.
+    // the just-emptied rows blank.
     manualCheckinsEtag = null;
     if (manualCheckinsBody) manualCheckinsBody.replaceChildren();
 }
