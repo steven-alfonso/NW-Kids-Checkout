@@ -555,4 +555,20 @@ func TestInjectRuntimeConfig(t *testing.T) {
 	off := InjectRuntimeConfig(page, false)
 	require.Contains(t, off, "<script>window.NWKidsConfig={checkedOutAfterBypass:false}</script>")
 	require.NotContains(t, off, "checkedOutAfterBypass:true")
+
+	// A shell without <head> is left alone rather than corrupted.
+	const noHead = "<!doctype html><html><body></body></html>"
+	require.Equal(t, noHead, InjectRuntimeConfig(noHead, true))
+}
+
+// The two shells that read checkedOutAfterBypass must actually contain <head>,
+// or the injection silently no-ops and the bypass stops reaching the page.
+func TestInjectRuntimeConfigRealShells(t *testing.T) {
+	for _, name := range []string{
+		"pages/checkoutsv1/checkouts.html",
+		"pages/manual-checkins/index.html",
+	} {
+		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), true))
+		require.Contains(t, got, "window.NWKidsConfig={checkedOutAfterBypass:true}", name)
+	}
 }

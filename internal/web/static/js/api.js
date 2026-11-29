@@ -138,10 +138,15 @@ async function peekResponseText(response) {
 // bookmark or a mistyped duration then makes the 3-second poll return 400
 // forever. Drop a value the API would reject so the server default applies.
 const MAX_CHECKED_OUT_AFTER_MS = 24 * 60 * 60 * 1000;
-// Leave room for the browser and server clocks to disagree by a few seconds.
+// Leave room for the browser and server clocks to disagree, and for the delay
+// between this page computing a duration and the server anchoring the same
+// window to its own clock.
 const CHECKED_OUT_AFTER_CLOCK_SKEW_MS = 60 * 1000;
-const DURATION_PART_RE = /^([+-]?)(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)$/;
-const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+// time.ParseDuration rejects a value that overflows int64 nanoseconds.
+const MAX_GO_DURATION_MS = 9.22e12;
+const DURATION_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:\d+(?:\.\d+)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))*$/;
+const DURATION_PART_RE = /(\d+(?:\.\d+)?|\.\d+)(ns|us|µs|μs|ms|s|m|h)/g;
+const RFC3339_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|([+-])(\d{2}):(\d{2}))$/;
 const DURATION_UNIT_MS = {
   ns: 1e-6,
   us: 1e-3,
@@ -154,19 +159,53 @@ const DURATION_UNIT_MS = {
 };
 
 /**
- * Resolve a checked_out_after value to an epoch millisecond timestamp.
- * Supports the simple Go durations the pages generate (-31m, -12h) and
- * RFC3339 absolute times. Returns null for anything else.
+ * Parse a Go duration (-31m, -1h30m, .5s, 0) to milliseconds. Mirrors
+ * time.ParseDuration closely enough to reject what the server rejects.
  */
-function checkedOutAfterTimestamp(value, now) {
-  const match = DURATION_PART_RE.exec(value);
-  if (match) {
-    const magnitude = Number(match[2]) * DURATION_UNIT_MS[match[3]];
-    return now + (match[1] === '-' ? -magnitude : magnitude);
+function parseGoDurationMs(value) {
+  if (/^[+-]?0$/.test(value)) return 0;
+  if (!DURATION_RE.test(value)) return null;
+  let total = 0;
+  for (const part of value.matchAll(DURATION_PART_RE)) {
+    total += Number(part[1]) * DURATION_UNIT_MS[part[2]];
   }
-  if (!RFC3339_RE.test(value)) return null;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? null : parsed;
+  if (value.startsWith('-')) total = -total;
+  if (!Number.isFinite(total) || Math.abs(total) > MAX_GO_DURATION_MS) return null;
+  return total;
+}
+
+/**
+ * Parse an RFC3339 timestamp to epoch milliseconds, rejecting out-of-range
+ * fields the way Go does. Date.parse alone normalizes 2026-02-31 to March 3.
+ */
+function parseRFC3339Ms(value) {
+  const match = RFC3339_RE.exec(value);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second, fraction, , sign, offsetHour, offsetMinute] = match;
+  if (Number(offsetHour) > 23 || Number(offsetMinute) > 59) return null;
+
+  const millis = fraction ? Number(`0.${fraction}`) * 1000 : 0;
+  const date = new Date(0);
+  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+  date.setUTCHours(Number(hour), Number(minute), Number(second), Math.floor(millis));
+
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second)
+  ) {
+    return null;
+  }
+
+  let offsetMs = 0;
+  if (sign) {
+    offsetMs = (sign === '-' ? -1 : 1) *
+      (Number(offsetHour) * 60 + Number(offsetMinute)) * 60 * 1000;
+  }
+  return date.getTime() - offsetMs;
 }
 
 /**
@@ -180,7 +219,8 @@ function checkedOutAfterTimestamp(value, now) {
 function safeCheckedOutAfter(value, now = Date.now()) {
   if (!value) return null;
   const trimmed = value.trim();
-  const at = checkedOutAfterTimestamp(trimmed, now);
+  const durationMs = parseGoDurationMs(trimmed);
+  const at = durationMs !== null ? now + durationMs : parseRFC3339Ms(trimmed);
   if (at === null) return null;
   // The server sets this from BYPASS_CHECKED_OUT_AFTER_LIMIT, so a dev build
   // can accept a window older than the production cap.

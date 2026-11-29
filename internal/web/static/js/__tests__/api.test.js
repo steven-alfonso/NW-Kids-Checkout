@@ -343,9 +343,15 @@ describe('api', () => {
       expect(window.safeCheckedOutAfter(value, now)).toBe(value.trim());
     });
 
+    it.each(['-1h30m', '-2h45m', '-500ms', '.5h', '0', '-0', '+0', '0s'])('keeps %s', (value) => {
+      const window = loadWindow();
+      expect(window.safeCheckedOutAfter(value, now)).toBe(value);
+    });
+
     it('keeps an absolute time inside the window', () => {
       const window = loadWindow();
       expect(window.safeCheckedOutAfter('2026-11-29T14:30:00Z', now)).toBe('2026-11-29T14:30:00Z');
+      expect(window.safeCheckedOutAfter('2026-11-29T16:00:00+02:00', now)).toBe('2026-11-29T16:00:00+02:00');
     });
 
     it('keeps a future time', () => {
@@ -383,6 +389,11 @@ describe('api', () => {
       expect(window.safeCheckedOutAfter('2026-11-29', now)).toBeNull();
       expect(window.safeCheckedOutAfter('', now)).toBeNull();
       expect(window.safeCheckedOutAfter(null, now)).toBeNull();
+      // time.ParseDuration and time.Parse reject these; Date.parse normalizes
+      // the date ones, so the page has to range-check them itself.
+      expect(window.safeCheckedOutAfter('100000000000000000000h', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-02-31T10:00:00Z', now)).toBeNull();
+      expect(window.safeCheckedOutAfter('2026-11-29T24:00:00Z', now)).toBeNull();
     });
 
     it('leaves a margin for clock skew at the 24 hour boundary', () => {
