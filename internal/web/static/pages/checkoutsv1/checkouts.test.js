@@ -61,6 +61,8 @@ function loadWindow({ html, url = 'http://localhost/', fetchImpl, navigationLog 
     // The server injects this into the page shell before the scripts run.
     dom.window.NWKidsConfig = {
         maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        maxLimit: 1000,
+        defaultLimit: 100,
         checkedOutAfterBypass: false
     };
     // Before eval, so the script below captures the stub rather than jsdom's
@@ -633,6 +635,38 @@ describe('checkoutsv1/checkouts', () => {
         await w.fetchChildrenData();
         const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
         expect(pollUrl).toContain('checked_out_after=-31m');
+    });
+
+    it('uses the default limit when the URL limit is invalid and the user accepts', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?limit=abc',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        w.confirm = () => true;
+        await w.fetchChildrenData();
+        const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
+        expect(pollUrl).toContain('limit=100');
+        expect(w.location.search).toContain('limit=100');
+    });
+
+    it('clamps an oversized limit and keeps the URL when the user declines', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?limit=5000',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        w.confirm = () => false;
+        await w.fetchChildrenData();
+        const pollUrl = urls.find((url) => url.includes('/v1/checkins/checkouts'));
+        expect(pollUrl).toContain('limit=1000');
+        expect(w.location.search).toContain('limit=5000');
     });
 
     it('renders child-card-flash class for flashing ids', () => {

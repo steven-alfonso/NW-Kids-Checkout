@@ -199,7 +199,8 @@ func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
 	// The page reads its checked_out_after cap from the injected config, so a
 	// handler that stops injecting it must fail here.
 	assert.Contains(t, string(body),
-		fmt.Sprintf("maxCheckedOutAfterMs:%d", maxCheckoutsWindow.Milliseconds()))
+		fmt.Sprintf("maxCheckedOutAfterMs:%d,maxLimit:%d,defaultLimit:%d",
+			maxCheckoutsWindow.Milliseconds(), maxCheckoutsLimit, defaultCheckoutsLimit))
 }
 
 func Test_buildFilter_location_group_id(t *testing.T) {

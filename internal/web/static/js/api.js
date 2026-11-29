@@ -240,6 +240,40 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   return trimmed;
 }
 
+/**
+ * Resolve a URL limit against the server's configured range. Returns the value
+ * to send and, when the original is invalid, the value to offer in its place.
+ * A missing range (the page is served without the Go handler) forwards the
+ * value unchanged.
+ * @param {string|null|undefined} value
+ * @param {object} [config]
+ * @returns {{limit: string|null, suggested: string|null}}
+ */
+function resolveLimit(value, config = globalThis.NWKidsConfig) {
+  const max = Number(config?.maxLimit);
+  const fallback = Number(config?.defaultLimit);
+  if (!Number.isFinite(max) || max <= 0) {
+    return { limit: value ?? null, suggested: null };
+  }
+  if (value === null || value === undefined || value === '') {
+    return { limit: null, suggested: null };
+  }
+
+  const defaultLimit = Number.isInteger(fallback) && fallback >= 1 && fallback <= max
+    ? fallback
+    : 100;
+  if (/^[+-]?\d+$/.test(value)) {
+    const parsed = Number(value);
+    if (parsed >= 1 && parsed <= max) {
+      return { limit: value, suggested: null };
+    }
+    const suggested = String(parsed > max ? max : defaultLimit);
+    return { limit: suggested, suggested };
+  }
+  const suggested = String(defaultLimit);
+  return { limit: suggested, suggested };
+}
+
 // Export for browser usage (via script tag)
 if (typeof globalThis !== "undefined") {
   if (!globalThis.NWKidsApi) {
@@ -252,6 +286,7 @@ if (typeof globalThis !== "undefined") {
   globalThis.NWKidsApi.SessionExpiredError = SessionExpiredError;
   globalThis.SessionExpiredError = SessionExpiredError;
   globalThis.NWKidsApi.safeCheckedOutAfter = safeCheckedOutAfter;
+  globalThis.NWKidsApi.resolveLimit = resolveLimit;
 }
 
 if (typeof window !== "undefined") {
@@ -268,6 +303,7 @@ if (typeof module !== "undefined" && module.exports) {
     fetchJson,
     fetchJsonWithETag,
     SessionExpiredError,
-    safeCheckedOutAfter
+    safeCheckedOutAfter,
+    resolveLimit
   };
 }

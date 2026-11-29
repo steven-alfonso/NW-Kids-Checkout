@@ -53,6 +53,8 @@ function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
     // The server injects this into the page shell before the scripts run.
     dom.window.NWKidsConfig = {
         maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        maxLimit: 1000,
+        defaultLimit: 100,
         checkedOutAfterBypass: false
     };
     dom.window.eval(apiScript);
@@ -90,6 +92,22 @@ describe('manual-checkins', () => {
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
         expect(params.get('checked_out_after')).toBe('-12h');
+    });
+
+    it('clamps an invalid limit and offers to rewrite the URL', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=5000' });
+        window.confirm = () => true;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('1000');
+        expect(window.location.search).toContain('limit=1000');
+    });
+
+    it('keeps the URL when the user declines the limit fix', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=0' });
+        window.confirm = () => false;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('100');
+        expect(window.location.search).toContain('limit=0');
     });
 
     it('formats checked out timestamps', () => {

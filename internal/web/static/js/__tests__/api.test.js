@@ -14,6 +14,8 @@ function loadWindow() {
   // The server injects this before loading api.js; mirror that here.
   dom.window.NWKidsConfig = {
     maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+    maxLimit: 1000,
+    defaultLimit: 100,
     checkedOutAfterBypass: false
   };
   dom.window.eval(script);
@@ -423,6 +425,41 @@ describe('api', () => {
       expect(window.safeCheckedOutAfter('-24h1s', now)).toBeNull();
       // An absolute timestamp depends on both clocks.
       expect(window.safeCheckedOutAfter('2026-11-28T15:00:00Z', now)).toBeNull();
+    });
+  });
+
+  describe('resolveLimit', () => {
+    it('is exported to window', () => {
+      const window = loadWindow();
+      expect(typeof window.NWKidsApi.resolveLimit).toBe('function');
+    });
+
+    it.each(['1', '50', '1000', '+25'])('keeps valid %s', (value) => {
+      const window = loadWindow();
+      expect(window.NWKidsApi.resolveLimit(value)).toEqual({ limit: value, suggested: null });
+    });
+
+    it('suggests the default for non-integers and values below 1', () => {
+      const window = loadWindow();
+      for (const value of ['abc', '1.5', '0', '-5', '1e3']) {
+        expect(window.NWKidsApi.resolveLimit(value)).toEqual({ limit: '100', suggested: '100' });
+      }
+    });
+
+    it('clamps values above the max', () => {
+      const window = loadWindow();
+      expect(window.NWKidsApi.resolveLimit('5000')).toEqual({ limit: '1000', suggested: '1000' });
+    });
+
+    it('omits a missing limit', () => {
+      const window = loadWindow();
+      expect(window.NWKidsApi.resolveLimit(null)).toEqual({ limit: null, suggested: null });
+    });
+
+    it('forwards the value when no range is injected', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = undefined;
+      expect(window.NWKidsApi.resolveLimit('abc')).toEqual({ limit: 'abc', suggested: null });
     });
   });
 });
