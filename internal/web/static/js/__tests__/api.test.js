@@ -410,13 +410,18 @@ describe('api', () => {
       // time.ParseDuration and time.Parse reject these; Date.parse normalizes
       // the date ones, so the page has to range-check them itself.
       expect(window.safeCheckedOutAfter('100000000000000000000h', now)).toBeNull();
+      // The largest duration int64 nanoseconds can hold is still valid.
+      expect(window.safeCheckedOutAfter('9223372036854ms', now)).toBe('9223372036854ms');
       expect(window.safeCheckedOutAfter('2026-02-31T10:00:00Z', now)).toBeNull();
       expect(window.safeCheckedOutAfter('2026-11-29T24:00:00Z', now)).toBeNull();
     });
 
-    it('leaves a margin for clock skew at the 24 hour boundary', () => {
+    it('mirrors the server for durations and leaves a margin for absolute times', () => {
       const window = loadWindow();
-      expect(window.safeCheckedOutAfter('-24h', now)).toBeNull();
+      // The server re-anchors a duration to its own clock, so -24h is accepted.
+      expect(window.safeCheckedOutAfter('-24h', now)).toBe('-24h');
+      expect(window.safeCheckedOutAfter('-24h1s', now)).toBeNull();
+      // An absolute timestamp depends on both clocks.
       expect(window.safeCheckedOutAfter('2026-11-28T15:00:00Z', now)).toBeNull();
     });
   });

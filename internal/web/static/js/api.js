@@ -143,7 +143,7 @@ async function peekResponseText(response) {
 // window to its own clock.
 const CHECKED_OUT_AFTER_CLOCK_SKEW_MS = 60 * 1000;
 // time.ParseDuration rejects a value that overflows int64 nanoseconds.
-const MAX_GO_DURATION_MS = 9.22e12;
+const MAX_GO_DURATION_MS = (2 ** 63 - 1) / 1e6;
 const DURATION_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h)(?:(?:\d+(?:\.\d+)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))*$/;
 const DURATION_PART_RE = /(\d+(?:\.\d+)?|\.\d+)(ns|us|µs|μs|ms|s|m|h)/g;
 const RFC3339_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|([+-])(\d{2}):(\d{2}))$/;
@@ -229,7 +229,13 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   const bypass = globalThis.NWKidsConfig?.checkedOutAfterBypass === true;
   if (!bypass) {
     if (!Number.isFinite(maxMs) || maxMs <= 0) return null;
-    if (at < now - maxMs + CHECKED_OUT_AFTER_CLOCK_SKEW_MS) return null;
+    // A duration is sent as text and re-anchored to the server's clock on
+    // arrival, so the comparison needs no margin. An absolute timestamp does:
+    // the two clocks disagree and the request takes time to arrive.
+    const floor = durationMs !== null
+      ? now - maxMs
+      : now - maxMs + CHECKED_OUT_AFTER_CLOCK_SKEW_MS;
+    if (at < floor) return null;
   }
   return trimmed;
 }

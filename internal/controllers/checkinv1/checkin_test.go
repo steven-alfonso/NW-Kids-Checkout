@@ -183,6 +183,25 @@ func TestController_CheckoutsWeb_cacheHeaders(t *testing.T) {
 		"the same path serves HTML or JSON depending on Accept")
 }
 
+func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
+	app, store := setupAuthedApp()
+	NewController(nil, store).RegisterRoutes(app)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)
+	req.Header.Set("Accept", "text/html")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { resp.Body.Close() })
+	require.Equal(t, fiber.StatusOK, resp.StatusCode)
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	// The page reads its checked_out_after cap from the injected config, so a
+	// handler that stops injecting it must fail here.
+	assert.Contains(t, string(body),
+		fmt.Sprintf("maxCheckedOutAfterMs:%d", maxCheckoutsWindow.Milliseconds()))
+}
+
 func Test_buildFilter_location_group_id(t *testing.T) {
 	cases := []struct {
 		name   string
