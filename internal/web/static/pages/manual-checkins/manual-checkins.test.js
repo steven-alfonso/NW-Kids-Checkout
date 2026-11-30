@@ -125,6 +125,14 @@ describe('manual-checkins', () => {
         }
     });
 
+    it('maps the ParseBool true spellings to true', () => {
+        for (const value of ['1', 't', 'TRUE', 'TrUe']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('true');
+        }
+    });
+
     it('keeps the URL when the user declines the limit fix', () => {
         const window = loadWindow({ url: 'http://localhost/?limit=0' });
         window.confirm = () => false;

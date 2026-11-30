@@ -478,5 +478,20 @@ describe('api', () => {
       window.NWKidsConfig = undefined;
       expect(window.NWKidsApi.defaultLimit()).toBe(100);
     });
+
+    it('floors a fractional max and keeps suggestions in range', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { maxLimit: 50.7, defaultLimit: 100 };
+      expect(window.NWKidsApi.defaultLimit()).toBe(50);
+      expect(window.NWKidsApi.resolveLimit('abc')).toEqual({ limit: '50', suggested: '50' });
+      expect(window.NWKidsApi.resolveLimit('100')).toEqual({ limit: '50', suggested: '50' });
+    });
+
+    it('sanitizes invalid values when the config has no usable max', () => {
+      const window = loadWindow();
+      window.NWKidsConfig = { maxLimit: 0, defaultLimit: 100 };
+      expect(window.NWKidsApi.resolveLimit('abc')).toEqual({ limit: '100', suggested: '100' });
+      expect(window.NWKidsApi.resolveLimit('500')).toEqual({ limit: '500', suggested: null });
+    });
   });
 });

@@ -85,8 +85,9 @@ function limitForPoll() {
 
 function includeUncheckedParam(value) {
     if (!value) return 'true';
-    // strconv.ParseBool accepts 1/t/true and 0/f/false in any case; other
-    // values would 400 every poll, so fall back to the page default.
+    // Emit only a canonical value. ParseBool accepts 1/t/true and 0/f/false
+    // but not arbitrary spellings such as "yes" or mixed case, so anything
+    // unrecognized falls back to the page default instead of a 400.
     const lowered = value.toLowerCase();
     if (lowered === '0' || lowered === 'f' || lowered === 'false') return 'false';
     return 'true';

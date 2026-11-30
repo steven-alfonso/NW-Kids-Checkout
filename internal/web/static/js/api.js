@@ -245,7 +245,7 @@ function safeCheckedOutAfter(value, now = Date.now()) {
  * the page has no injected config.
  */
 function defaultLimit(config = globalThis.NWKidsConfig) {
-  const max = Number(config?.maxLimit);
+  const max = Math.floor(Number(config?.maxLimit));
   const fallback = Number(config?.defaultLimit);
   const ceiling = Number.isFinite(max) && max > 0 ? max : Number.POSITIVE_INFINITY;
   if (Number.isInteger(fallback) && fallback >= 1) return Math.min(fallback, ceiling);
@@ -255,31 +255,31 @@ function defaultLimit(config = globalThis.NWKidsConfig) {
 /**
  * Resolve a URL limit against the server's configured range. Returns the value
  * to send and, when the original is invalid, the value to offer in its place.
- * A missing range (the page is served without the Go handler) forwards the
+ * A missing config (the page is served without the Go handler) forwards the
  * value unchanged.
  * @param {string|null|undefined} value
  * @param {object} [config]
  * @returns {{limit: string|null, suggested: string|null}}
  */
 function resolveLimit(value, config = globalThis.NWKidsConfig) {
-  const max = Number(config?.maxLimit);
-  if (!Number.isFinite(max) || max <= 0) {
+  if (!config) {
     return { limit: value ?? null, suggested: null };
   }
   if (value === null || value === undefined || value === '') {
     return { limit: null, suggested: null };
   }
 
+  const max = Math.floor(Number(config.maxLimit));
+  const hasMax = Number.isFinite(max) && max > 0;
   const fallbackLimit = defaultLimit(config);
-  if (/^[+-]?\d+$/.test(value)) {
-    const parsed = Number(value);
-    if (parsed >= 1 && parsed <= max) {
-      return { limit: value, suggested: null };
-    }
-    const suggested = String(parsed > max ? max : fallbackLimit);
-    return { limit: suggested, suggested };
+  const parsed = /^[+-]?\d+$/.test(value) ? Number(value) : NaN;
+
+  if (Number.isInteger(parsed) && parsed >= 1 && (!hasMax || parsed <= max)) {
+    return { limit: value, suggested: null };
   }
-  const suggested = String(fallbackLimit);
+  const suggested = String(hasMax && Number.isInteger(parsed) && parsed > max
+    ? max
+    : fallbackLimit);
   return { limit: suggested, suggested };
 }
 

@@ -671,6 +671,25 @@ describe('checkoutsv1/checkouts', () => {
         expect(polls[1]).toContain('limit=100');
     });
 
+    it('uses the rewritten URL on the next poll after accepting', async () => {
+        const urls = [];
+        const w = loadWindow({
+            url: 'http://localhost/?limit=abc',
+            fetchImpl: async (url) => {
+                urls.push(String(url));
+                return { ok: true, json: async () => [] };
+            }
+        });
+        w.confirm = () => true;
+        await w.fetchChildrenData();
+        await w.fetchChildrenData();
+        const polls = urls.filter((url) => url.includes('/v1/checkins/checkouts'));
+        expect(polls).toHaveLength(2);
+        expect(polls[0]).toContain('limit=100');
+        expect(polls[1]).toContain('limit=100');
+        expect(w.location.search).toContain('limit=100');
+    });
+
     it('does not prompt when the URL limit is valid', async () => {
         const w = loadWindow({
             url: 'http://localhost/?limit=50',
