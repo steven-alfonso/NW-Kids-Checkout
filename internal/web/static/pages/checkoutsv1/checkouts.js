@@ -32,6 +32,7 @@ const confirmationOverrides = new Map();
 // once every checkout has aged out of the window. The open drawer must be able
 // to tell those two cases apart, or it freezes on rows that are already gone.
 let lastPollFailed = false;
+let limitPrompted = false;
 // Element focused before the overdue sheet opened, so close can restore it.
 let overdueSheetReturnFocus = null;
 const dom = {
@@ -1072,6 +1073,23 @@ function updateTimes() {
     }
 }
 
+// Resolve the URL's limit once. An invalid value is replaced for the poll and
+// the page offers to fix the URL; declining still polls with the safe value.
+function limitForPoll() {
+    const params = new URLSearchParams(window.location.search);
+    const resolved = window.NWKidsApi.resolveLimit(params.get('limit'));
+    if (resolved.suggested && !limitPrompted) {
+        limitPrompted = true;
+        const original = params.get('limit');
+        if (window.confirm(`This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`)) {
+            params.set('limit', resolved.suggested);
+            const query = params.toString();
+            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+        }
+    }
+    return resolved.limit;
+}
+
 // Function to fetch data from API
 async function fetchChildrenData() {
     if (isApiCallBlocked('fetchChildrenData')) return;
@@ -1087,12 +1105,8 @@ async function fetchChildrenData() {
         let params = new URLSearchParams(window.location.search)
         let outParams = new URLSearchParams();
 
-        const limit = params.get('limit')
-        if (limit) {
-            outParams.append('limit', limit);
-        } else {
-            outParams.append('limit', '100');
-        }
+        const limit = limitForPoll()
+        outParams.append('limit', limit || String(window.NWKidsApi.defaultLimit()));
 
         // Single unfiltered poll: location-group filtering is done client-side
         // so the overdue badge can see all kids regardless of filter. Only

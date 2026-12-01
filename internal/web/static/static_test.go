@@ -548,29 +548,44 @@ func near(a, b, tol uint8) bool {
 func TestInjectRuntimeConfig(t *testing.T) {
 	const page = "<!doctype html><html><head><title>x</title></head><body></body></html>"
 
-	on := InjectRuntimeConfig(page, 24*time.Hour, true)
-	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={maxCheckedOutAfterMs:86400000,checkedOutAfterBypass:true}</script>")
+	on := InjectRuntimeConfig(page, RuntimeConfig{
+		MaxCheckedOutAfter:    24 * time.Hour,
+		MaxLimit:              1000,
+		DefaultLimit:          100,
+		CheckedOutAfterBypass: true,
+	})
+	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100,checkedOutAfterBypass:true}</script>")
 	require.Contains(t, on, "<title>x</title>")
 	require.Equal(t, 1, strings.Count(on, "NWKidsConfig"))
 
-	off := InjectRuntimeConfig(page, time.Hour, false)
-	require.Contains(t, off, "<script>window.NWKidsConfig={maxCheckedOutAfterMs:3600000,checkedOutAfterBypass:false}</script>")
+	off := InjectRuntimeConfig(page, RuntimeConfig{
+		MaxCheckedOutAfter:    time.Hour,
+		MaxLimit:              50,
+		DefaultLimit:          10,
+		CheckedOutAfterBypass: false,
+	})
+	require.Contains(t, off, "<script>window.NWKidsConfig={maxCheckedOutAfterMs:3600000,maxLimit:50,defaultLimit:10,checkedOutAfterBypass:false}</script>")
 	require.NotContains(t, off, "checkedOutAfterBypass:true")
 
 	// A shell without <head> is left alone rather than corrupted.
 	const noHead = "<!doctype html><html><body></body></html>"
-	require.Equal(t, noHead, InjectRuntimeConfig(noHead, 24*time.Hour, true))
+	require.Equal(t, noHead, InjectRuntimeConfig(noHead, RuntimeConfig{MaxCheckedOutAfter: 24 * time.Hour, MaxLimit: 1000, DefaultLimit: 100}))
 }
 
-// The two shells that read checkedOutAfterBypass must actually contain <head>,
-// or the injection silently no-ops and the bypass stops reaching the page.
+// The two shells that read this config must actually contain <head>, or the
+// injection silently no-ops and the policy stops reaching the page.
 func TestInjectRuntimeConfigRealShells(t *testing.T) {
+	cfg := RuntimeConfig{
+		MaxCheckedOutAfter:    24 * time.Hour,
+		MaxLimit:              1000,
+		DefaultLimit:          100,
+		CheckedOutAfterBypass: true,
+	}
 	for _, name := range []string{
 		"pages/checkoutsv1/checkouts.html",
 		"pages/manual-checkins/index.html",
 	} {
-		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), 24*time.Hour, true))
-		require.Contains(t, got, "maxCheckedOutAfterMs:86400000", name)
-		require.Contains(t, got, "window.NWKidsConfig={maxCheckedOutAfterMs:86400000,checkedOutAfterBypass:true}", name)
+		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), cfg))
+		require.Contains(t, got, "window.NWKidsConfig={maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100,checkedOutAfterBypass:true}", name)
 	}
 }

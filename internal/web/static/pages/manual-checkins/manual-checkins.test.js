@@ -53,6 +53,8 @@ function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
     // The server injects this into the page shell before the scripts run.
     dom.window.NWKidsConfig = {
         maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        maxLimit: 1000,
+        defaultLimit: 100,
         checkedOutAfterBypass: false
     };
     dom.window.eval(apiScript);
@@ -65,7 +67,8 @@ describe('manual-checkins', () => {
         const window = loadWindow();
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
-        expect(params.get('checked_out_after')).toBe('-12h');
+        // The server applies its own checked_out_after default when omitted.
+        expect(params.get('checked_out_after')).toBe(null);
         expect(params.get('include_unchecked')).toBe('true');
         expect(params.get('sort')).toBe('created');
         expect(params.get('limit')).toBe(null);
@@ -83,13 +86,59 @@ describe('manual-checkins', () => {
         expect(params.get('limit')).toBe('50');
     });
 
-    it('falls back to the default when checked_out_after is stale', () => {
+    it('drops a stale checked_out_after so the server applies its default', () => {
         const window = loadWindow({
             url: 'http://localhost/?checked_out_after=-31000m'
         });
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
-        expect(params.get('checked_out_after')).toBe('-12h');
+        expect(params.get('checked_out_after')).toBe(null);
+    });
+
+    it('clamps an invalid limit and offers to rewrite the URL', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=5000' });
+        window.confirm = () => true;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('1000');
+        expect(window.location.search).toContain('limit=1000');
+    });
+
+    it('keeps the URL hash when it rewrites the limit', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=abc#overdue' });
+        window.confirm = () => true;
+        window.buildManualCheckinsQuery();
+        expect(window.location.hash).toBe('#overdue');
+        expect(window.location.search).toContain('limit=100');
+    });
+
+    it('falls back to true for an unparseable include_unchecked', () => {
+        const window = loadWindow({ url: 'http://localhost/?include_unchecked=yes' });
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('include_unchecked')).toBe('true');
+    });
+
+    it('honors the ParseBool false spellings', () => {
+        for (const value of ['0', 'f', 'FALSE', 'False']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('false');
+        }
+    });
+
+    it('maps the ParseBool true spellings to true', () => {
+        for (const value of ['1', 't', 'TRUE', 'TrUe']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('true');
+        }
+    });
+
+    it('keeps the URL when the user declines the limit fix', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=0' });
+        window.confirm = () => false;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('100');
+        expect(window.location.search).toContain('limit=0');
     });
 
     it('formats checked out timestamps', () => {

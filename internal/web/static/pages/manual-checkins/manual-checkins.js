@@ -9,10 +9,10 @@ const manualFirstName = document.getElementById('manual-first-name');
 const manualLastName = document.getElementById('manual-last-name');
 const manualSubmitButton = document.getElementById('manual-checkin-submit');
 
-const DEFAULT_CHECKED_OUT_AFTER = '-12h';
 const MANUAL_CHECKINS_REFRESH_INTERVAL_MS = 5000;
 let manualCheckinsController = null;
 let manualCheckinsEtag = null;
+let limitPrompted = false;
 
 function setPageStatus(message, tone = 'info') {
     pageStatus.classList.remove('hidden');
@@ -66,18 +66,50 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
+// Resolve the URL's limit once. An invalid value is replaced for the poll and
+// the page offers to fix the URL; declining still polls with the safe value.
+function limitForPoll() {
+    const params = new URLSearchParams(window.location.search);
+    const resolved = window.NWKidsApi.resolveLimit(params.get('limit'));
+    if (resolved.suggested && !limitPrompted) {
+        limitPrompted = true;
+        const original = params.get('limit');
+        if (window.confirm(`This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`)) {
+            params.set('limit', resolved.suggested);
+            const query = params.toString();
+            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+        }
+    }
+    return resolved.limit;
+}
+
+function includeUncheckedParam(value) {
+    if (!value) return 'true';
+    // Emit only a canonical value. ParseBool accepts 1/t/true and 0/f/false
+    // but not arbitrary spellings such as "yes" or mixed case, so anything
+    // unrecognized falls back to the page default instead of a 400.
+    const lowered = value.toLowerCase();
+    if (lowered === '0' || lowered === 'f' || lowered === 'false') return 'false';
+    return 'true';
+}
+
 function buildManualCheckinsQuery() {
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams();
 
-    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after')) || DEFAULT_CHECKED_OUT_AFTER;
-    query.set('checked_out_after', checkedOutAfter);
-
-    if (params.get('limit')) {
-        query.set('limit', params.get('limit'));
+    // Omit the window when the URL has none: the server applies its own
+    // default, so the two cannot drift.
+    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after'));
+    if (checkedOutAfter) {
+        query.set('checked_out_after', checkedOutAfter);
     }
 
-    query.set('include_unchecked', params.get('include_unchecked') || 'true');
+    const limit = limitForPoll();
+    if (limit) {
+        query.set('limit', limit);
+    }
+
+    query.set('include_unchecked', includeUncheckedParam(params.get('include_unchecked')));
     query.set('sort', 'created');
     return query.toString();
 }

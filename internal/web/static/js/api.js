@@ -240,6 +240,49 @@ function safeCheckedOutAfter(value, now = Date.now()) {
   return trimmed;
 }
 
+/**
+ * The server's default limit, capped to its max. Falls back to 100 only when
+ * the page has no injected config.
+ */
+function defaultLimit(config = globalThis.NWKidsConfig) {
+  const max = Math.floor(Number(config?.maxLimit));
+  const fallback = Number(config?.defaultLimit);
+  const ceiling = Number.isFinite(max) && max > 0 ? max : Number.POSITIVE_INFINITY;
+  if (Number.isInteger(fallback) && fallback >= 1) return Math.min(fallback, ceiling);
+  return Math.min(100, ceiling);
+}
+
+/**
+ * Resolve a URL limit against the server's configured range. Returns the value
+ * to send and, when the original is invalid, the value to offer in its place.
+ * A missing config (the page is served without the Go handler) forwards the
+ * value unchanged.
+ * @param {string|null|undefined} value
+ * @param {object} [config]
+ * @returns {{limit: string|null, suggested: string|null}}
+ */
+function resolveLimit(value, config = globalThis.NWKidsConfig) {
+  if (!config) {
+    return { limit: value ?? null, suggested: null };
+  }
+  if (value === null || value === undefined || value === '') {
+    return { limit: null, suggested: null };
+  }
+
+  const max = Math.floor(Number(config.maxLimit));
+  const hasMax = Number.isFinite(max) && max > 0;
+  const fallbackLimit = defaultLimit(config);
+  const parsed = /^[+-]?\d+$/.test(value) ? Number(value) : NaN;
+
+  if (Number.isInteger(parsed) && parsed >= 1 && (!hasMax || parsed <= max)) {
+    return { limit: value, suggested: null };
+  }
+  const suggested = String(hasMax && Number.isInteger(parsed) && parsed > max
+    ? max
+    : fallbackLimit);
+  return { limit: suggested, suggested };
+}
+
 // Export for browser usage (via script tag)
 if (typeof globalThis !== "undefined") {
   if (!globalThis.NWKidsApi) {
@@ -252,6 +295,8 @@ if (typeof globalThis !== "undefined") {
   globalThis.NWKidsApi.SessionExpiredError = SessionExpiredError;
   globalThis.SessionExpiredError = SessionExpiredError;
   globalThis.NWKidsApi.safeCheckedOutAfter = safeCheckedOutAfter;
+  globalThis.NWKidsApi.resolveLimit = resolveLimit;
+  globalThis.NWKidsApi.defaultLimit = defaultLimit;
 }
 
 if (typeof window !== "undefined") {
@@ -268,6 +313,8 @@ if (typeof module !== "undefined" && module.exports) {
     fetchJson,
     fetchJsonWithETag,
     SessionExpiredError,
-    safeCheckedOutAfter
+    safeCheckedOutAfter,
+    resolveLimit,
+    defaultLimit
   };
 }

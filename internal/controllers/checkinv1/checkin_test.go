@@ -197,9 +197,10 @@ func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	// The page reads its checked_out_after cap from the injected config, so a
-	// handler that stops injecting it must fail here.
-	assert.Contains(t, string(body),
-		fmt.Sprintf("maxCheckedOutAfterMs:%d", maxCheckoutsWindow.Milliseconds()))
+	// handler that stops injecting it must fail here. Literals, not the
+	// package constants: both routes use 100/1000, so a cross-wired constant
+	// would otherwise pass.
+	assert.Contains(t, string(body), "maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100")
 }
 
 func Test_buildFilter_location_group_id(t *testing.T) {
