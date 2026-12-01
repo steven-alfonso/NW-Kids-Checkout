@@ -285,6 +285,10 @@ func Test_sqliteRepo_CreateManualCheckin(t *testing.T) {
 
 func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 	s := NewRepo(testDB)
+	// One clock reading for both the cutoff and the rows. Reading time.Now()
+	// again inside beforeFn made the 1ms boundary depend on how long the test
+	// took to get there, so a slow run kept the row.
+	reference := time.Now()
 
 	tests := []struct {
 		name      string
@@ -296,7 +300,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 	}{
 		{
 			name:      "remove older than 1 day",
-			olderThan: time.Now().Add(-24 * time.Hour),
+			olderThan: reference.Add(-24 * time.Hour),
 			expected:  1,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -305,13 +309,13 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "somefirstname1",
 					LastName:     "somelastname1",
-					CheckedOutAt: time.Now().Add(-24 * time.Hour).Add(-1 * time.Millisecond),
+					CheckedOutAt: reference.Add(-24 * time.Hour).Add(-1 * time.Millisecond),
 				})
 				require.NoError(t, err)
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "somefirstname2",
 					LastName:     "somelastname2",
-					CheckedOutAt: time.Now().Add(-2 * time.Hour),
+					CheckedOutAt: reference.Add(-2 * time.Hour),
 				})
 				require.NoError(t, err)
 			},
@@ -323,8 +327,30 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 			},
 		},
 		{
+			name:      "keeps a checkin exactly at the cutoff",
+			olderThan: reference.Add(-24 * time.Hour),
+			expected:  0,
+			expectErr: false,
+			beforeFn: func(t *testing.T) {
+				_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
+				require.NoError(t, err)
+				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
+					FirstName:    "boundary",
+					LastName:     "checkin",
+					CheckedOutAt: reference.Add(-24 * time.Hour),
+				})
+				require.NoError(t, err)
+			},
+			checkFn: func(t *testing.T) {
+				manualCheckins, err := s.ListManualCheckins(t.Context(), Filter{})
+				require.NoError(t, err)
+				require.Len(t, manualCheckins, 1)
+				assert.Equal(t, "boundary", manualCheckins[0].FirstName)
+			},
+		},
+		{
 			name:      "older than in the future",
-			olderThan: time.Now().Add(2 * time.Hour),
+			olderThan: reference.Add(2 * time.Hour),
 			expected:  0,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -333,7 +359,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "future",
 					LastName:     "checkin",
-					CheckedOutAt: time.Now().Add(-10 * time.Minute),
+					CheckedOutAt: reference.Add(-10 * time.Minute),
 				})
 				require.NoError(t, err)
 			},
