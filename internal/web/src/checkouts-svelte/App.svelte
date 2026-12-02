@@ -8,6 +8,14 @@
     import { getLocationGroupColor } from './lib/groups.js';
     import { readSelection, selectionHasFilter, allGroupsSelected } from './lib/selection.js';
     import {
+        SessionExpiredError,
+        defaultLimit,
+        fetchCheckoutsJson,
+        resolveLimit,
+        safeCheckedOutAfter,
+        sessionExpiredRedirect
+    } from './lib/poll.js';
+    import {
         CONFIRM_OVERRIDE_TTL_MS,
         formatClock,
         getCheckedOutTimestamp,
@@ -49,6 +57,8 @@
     let lastFetchParams = null;
     let flashTimeoutId = null;
     let fetchController = null;
+    let checkoutsEtag = null;
+    let limitPrompted = false;
     let requestSeq = 0;
     let previewBlocked = false;
     let sheetSnapshotIds = new Set();
@@ -224,6 +234,33 @@
         sheetCount = liveOverdue.length;
     }
 
+    // An invalid limit is replaced for the poll and the page offers to fix the
+    // URL once. Declining still polls with the safe value, so a hand-edited link
+    // cannot 400 every three seconds.
+    function limitForPoll() {
+        const params = new URLSearchParams(window.location.search);
+        const resolved = resolveLimit(params.get('limit'));
+        if (resolved.suggested && !limitPrompted) {
+            limitPrompted = true;
+            const original = params.get('limit');
+            if (
+                window.confirm(
+                    `This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`
+                )
+            ) {
+                params.set('limit', resolved.suggested);
+                const query = params.toString();
+                history.replaceState(
+                    null,
+                    '',
+                    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+                );
+                urlSearch = window.location.search;
+            }
+        }
+        return resolved.limit || String(defaultLimit());
+    }
+
     async function fetchChildrenData({ force = false } = {}) {
         if (previewBlocked) return;
         // The periodic poll must not cancel a request that is still in flight:
@@ -239,25 +276,38 @@
 
         const params = new URLSearchParams(window.location.search);
         const outParams = new URLSearchParams();
-        outParams.append('limit', params.get('limit') || '100');
-        const checkedOutAfter = params.get('checked_out_after');
+        outParams.append('limit', limitForPoll());
+        const checkedOutAfter = safeCheckedOutAfter(params.get('checked_out_after'));
         if (checkedOutAfter) outParams.append('checked_out_after', checkedOutAfter);
 
         const fetchSignature = window.location.search;
         const filterChanged = fetchSignature !== lastFetchParams;
 
         try {
-            const response = await fetch(
+            const result = await fetchCheckoutsJson(
                 `${API_URL}/v1/checkins/checkouts/?${outParams.toString()}`,
-                { signal: controller.signal }
+                { signal: controller.signal, etag: checkoutsEtag }
             );
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            const data = await response.json();
             if (seq !== requestSeq) return;
+            if (result.etag) checkoutsEtag = result.etag;
 
-            const combined = normalizeCheckoutsResponse(data)
+            if (result.notModified) {
+                // The validator is held in memory, so a 304 means the rows on
+                // screen are still correct. Re-apply client-side filters when
+                // the URL changed; the clock refreshes relative timestamps.
+                pollFailed = false;
+                if (filterChanged) {
+                    knownChildIds = new Set(
+                        childrenData.map(getChildId).filter(Boolean)
+                    );
+                    clearFlashStyles();
+                    lastFetchParams = fetchSignature;
+                }
+                updateSheetCount();
+                return;
+            }
+
+            const combined = normalizeCheckoutsResponse(result.data)
                 .map((child) => ({
                     ...child,
                     checked_out_at_ms: getCheckedOutTimestamp(child.checked_out_at)
@@ -290,7 +340,14 @@
         } catch (error) {
             if (error?.name === 'AbortError') return;
             if (seq !== requestSeq) return;
+            if (error instanceof SessionExpiredError) {
+                sessionExpiredRedirect();
+                return;
+            }
             console.error('Error fetching children data:', error);
+            // The rows are discarded below, so the old validator no longer
+            // matches anything on screen. Fetch a full body on the next poll.
+            checkoutsEtag = null;
             childrenData = [];
             pollFailed = true;
             loaded = true;
@@ -635,6 +692,38 @@
         lastOverdueCount = count;
     });
 
+    // The back/forward cache restores the pre-navigation DOM, including child
+    // names and security codes, and response headers cannot reach it. Wipe every
+    // render surface before the browser snapshots the page and again on restore.
+    function resetBoardState() {
+        childrenData = [];
+        knownChildIds = new Set();
+        lastFetchParams = null;
+        clearFlashStyles();
+        checkoutsEtag = null;
+        overrides = {};
+        sheetItems = [];
+        sheetCount = 0;
+        sheetSnapshotIds = new Set();
+        pollFailed = false;
+        if (sheetOpen) closeSheet();
+    }
+
+    function onPagehide(event) {
+        if (!event || !event.persisted) return;
+        resetBoardState();
+    }
+
+    function onPageshow(event) {
+        if (!event || !event.persisted) return;
+        // Idempotent after pagehide, and the fallback for a browser that
+        // restores without firing pagehide with persisted.
+        resetBoardState();
+        if (fetchController) fetchController.abort();
+        fetchController = null;
+        fetchChildrenData();
+    }
+
     onMount(() => {
         syncSheetViewport({ lift: false });
 
@@ -651,6 +740,8 @@
             });
         };
         window.addEventListener('resize', onResize);
+        window.addEventListener('pagehide', onPagehide);
+        window.addEventListener('pageshow', onPageshow);
 
         const visualViewport = window.visualViewport;
         const onVisualViewportResize = () => {
@@ -681,6 +772,8 @@
             clearInterval(pollTimer);
             clearInterval(clockTimer);
             window.removeEventListener('resize', onResize);
+            window.removeEventListener('pagehide', onPagehide);
+            window.removeEventListener('pageshow', onPageshow);
             visualViewport?.removeEventListener('resize', onVisualViewportResize);
             document.removeEventListener('keydown', onKeydown);
             window.removeEventListener('checkouts-preview', onPreview);
