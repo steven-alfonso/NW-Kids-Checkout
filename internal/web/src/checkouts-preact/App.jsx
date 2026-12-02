@@ -36,6 +36,14 @@ import {
   isGroupSelected
 } from './lib/selection.js';
 import {
+  SessionExpiredError,
+  defaultLimit,
+  fetchCheckoutsJson,
+  resolveLimit,
+  safeCheckedOutAfter,
+  sessionExpiredRedirect
+} from './lib/poll.js';
+import {
   getLocationGroupColor,
   getOverdueGroupLabel
 } from './lib/groups.js';
@@ -309,6 +317,8 @@ export function App() {
   const badgeRef = useRef(null);
   const openerRef = useRef(null);
   const activeFetch = useRef(null);
+  const checkoutsEtag = useRef(null);
+  const limitPrompted = useRef(false);
   const knownChildIds = useRef(new Set());
   const lastFetchParams = useRef(null);
   const flashTimeout = useRef(null);
@@ -390,6 +400,32 @@ export function App() {
     return newlyAppeared;
   }
 
+  // An invalid limit is replaced for the poll and the page offers to fix the
+  // URL once. Declining still polls with the safe value, so a hand-edited link
+  // cannot 400 every three seconds.
+  function limitForPoll() {
+    const params = new URLSearchParams(window.location.search);
+    const resolved = resolveLimit(params.get('limit'));
+    if (resolved.suggested && !limitPrompted.current) {
+      limitPrompted.current = true;
+      const original = params.get('limit');
+      if (
+        window.confirm(
+          `This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`
+        )
+      ) {
+        params.set('limit', resolved.suggested);
+        const query = params.toString();
+        history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+        );
+      }
+    }
+    return resolved.limit || String(defaultLimit());
+  }
+
   async function fetchChildren({ abortInFlight = false } = {}) {
     if (previewBlocked.current) return;
 
@@ -402,23 +438,40 @@ export function App() {
 
     const urlParams = new URLSearchParams(window.location.search);
     const outParams = new URLSearchParams();
-    outParams.append('limit', urlParams.get('limit') || '100');
-    const checkedOutAfter = urlParams.get('checked_out_after');
-    if (checkedOutAfter) outParams.append('checked_out_after', checkedOutAfter);
+    outParams.append('limit', limitForPoll());
+    const checkedOutAfter = safeCheckedOutAfter(
+      urlParams.get('checked_out_after')
+    );
+    if (checkedOutAfter) {
+      outParams.append('checked_out_after', checkedOutAfter);
+    }
 
     const fetchSignature = window.location.search;
     const filterChanged = fetchSignature !== lastFetchParams.current;
 
     try {
-      const response = await fetch(
+      const result = await fetchCheckoutsJson(
         `${API_URL}/v1/checkins/checkouts/?${outParams.toString()}`,
-        { signal: controller.signal }
+        { signal: controller.signal, etag: checkoutsEtag.current }
       );
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      if (result.etag) checkoutsEtag.current = result.etag;
+
+      if (result.notModified) {
+        // The validator is held in memory, so a 304 means the rows on screen
+        // are still correct. Re-apply client-side filters when the URL changed;
+        // the clock refreshes relative timestamps.
+        setPollFailed(false);
+        if (filterChanged) {
+          knownChildIds.current = new Set(
+            children.map(getChildId).filter(Boolean)
+          );
+          clearFlashStyles();
+          lastFetchParams.current = fetchSignature;
+        }
+        return;
       }
 
-      const sorted = prepareChildren(await response.json());
+      const sorted = prepareChildren(result.data);
       setChildren((previous) => reconcileChildren(previous, sorted));
       setListError(false);
       setLoading(false);
@@ -467,7 +520,14 @@ export function App() {
       }
     } catch (error) {
       if (error?.name === 'AbortError') return;
+      if (error instanceof SessionExpiredError) {
+        sessionExpiredRedirect();
+        return;
+      }
       console.error('Error fetching children data:', error);
+      // The rows are discarded below, so the old validator no longer matches
+      // anything on screen. Fetch a full body on the next poll.
+      checkoutsEtag.current = null;
       setChildren([]);
       setListError(true);
       setLoading(false);
@@ -913,6 +973,43 @@ export function App() {
     }
     lastBadgeCount.current = overdueCount;
   }, [overdueCount]);
+
+  // The back/forward cache restores the pre-navigation DOM, including child
+  // names and security codes, and response headers cannot reach it. Wipe every
+  // render surface before the browser snapshots the page and again on restore.
+  function resetBoardState() {
+    setChildren([]);
+    knownChildIds.current = new Set();
+    lastFetchParams.current = null;
+    clearFlashStyles();
+    checkoutsEtag.current = null;
+    setOverrides(new Map());
+    setDrawerRows([]);
+    setDrawerCount(0);
+    setPollFailed(false);
+    if (overdueOpenRef.current) closeOverdueSheet();
+  }
+
+  useLayoutEffect(() => {
+    const onPagehide = (event) => {
+      if (event.persisted) resetBoardState();
+    };
+    const onPageshow = (event) => {
+      if (!event.persisted) return;
+      // Idempotent after pagehide, and the fallback for a browser that restores
+      // without firing pagehide with persisted.
+      resetBoardState();
+      if (activeFetch.current) activeFetch.current.abort();
+      activeFetch.current = null;
+      fetchChildrenRef.current();
+    };
+    window.addEventListener('pagehide', onPagehide);
+    window.addEventListener('pageshow', onPageshow);
+    return () => {
+      window.removeEventListener('pagehide', onPagehide);
+      window.removeEventListener('pageshow', onPageshow);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     window.__checkoutsInitialized = true;
