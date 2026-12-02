@@ -1,6 +1,6 @@
 # Project Overview
 
-This project is a web service for managing kids' check-ins and check-outs, likely for a church or similar organization, given the references to "Planning Center". It's built in Go and uses the Fiber web framework. The service exposes a RESTful API and also uses websockets for real-time updates. The data is stored in a SQLite database.
+This project is a web service for managing kids' check-ins and check-outs, likely for a church or similar organization, given the references to "Planning Center". It's built in Go and uses the Fiber web framework. The service exposes a RESTful API. The data is stored in a SQLite database.
 
 The project is structured as a command-line application with commands:
 - `apiserver`: Starts the web server.
@@ -8,6 +8,7 @@ The project is structured as a command-line application with commands:
 - `checkins delete-old`: Deletes old checkins/manual checkins older than a duration.
 - `checkins seed-preview`: Deletes all current checkins/manual checkins and seeds preview data (DB equivalent of `preview.js`).
 - `locations upsert-location`: Upserts a location from Planning Center.
+- `sessions purge`: Deletes every session, logging all users out; requires `--force`.
 
 ## Requirements
 - [Golang](https://go.dev/) 1.27.3+
@@ -282,13 +283,20 @@ Connect to a shell and run:
 migrate -source file:///app/db/migrations -database "sqlite3:///data/kids-checkin.db" up
 ```
 
+## Deployment
+
+The app runs as a Dokploy app behind Traefik. See
+[docs/expose-the-app-to-the-internet.md](docs/expose-the-app-to-the-internet.md)
+for exposing it to staff phones with a Cloudflare Tunnel, and for the app
+changes to make before it is reachable from the internet.
+
 ## API Endpoints
 
 The API is currently versioned under `/v1`.
 
 ### Check-ins
 
-- `GET /v1/checkins/checkouts/:location`: Get a list of checkouts for a specific location. This endpoint can also be upgraded to a websocket connection for real-time updates.
+- `GET /v1/checkins/checkouts`: Get a list of checkouts, filtered by query parameters such as `location_group_name` and `checked_out_after`.
 
 ### Locations
 

@@ -2,24 +2,23 @@ package checkinv1
 
 import (
 	"bytes"
-	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"mime"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	fibersession "github.com/gofiber/fiber/v2/middleware/session"
 
+	"kids-checkin/internal/controllers/conditional"
 	"kids-checkin/internal/controllers/middleware"
 	"kids-checkin/internal/controllers/session"
 	"kids-checkin/internal/repo"
@@ -28,30 +27,32 @@ import (
 	"kids-checkin/internal/web/menu"
 	"kids-checkin/internal/web/static"
 
-	"github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
 )
 
 const defaultCheckedOutAfterDelta = -12 * time.Hour
 
-// Ceiling on an explicit ?limit=, well above the 100 the UI asks for. The repo
-// skips its LIMIT clause when filter.Limit is 0, so an unbounded caller gets
-// the whole table -- every child's name, security_code, and checkout time.
-//
-// Only an explicit limit is capped. Omitting ?limit= is still unbounded,
-// which is what manual-checkins.js relies on today.
-const maxCheckoutsLimit = 1000
+// The repo skips its LIMIT clause when filter.Limit is 0, so an unbounded
+// caller gets the whole table -- every child's name, security_code, and
+// checkout time. Bound both an omitted ?limit= and an explicit one, and keep
+// checked_out_after within the last 24 hours.
+const (
+	defaultCheckoutsLimit = 100 // matches the checkouts page poll; bounds an omitted limit
+	maxCheckoutsLimit     = 1000
+	maxCheckoutsWindow    = 24 * time.Hour
+)
+
+// checkedOutAfterAllowed reports whether t is within the allowed window.
+// A zero time means omitted, future times are fine, and the dev bypass
+// accepts anything.
+func checkedOutAfterAllowed(t, now time.Time, bypassed bool) bool {
+	return bypassed || t.IsZero() || !t.Before(now.Add(-maxCheckoutsWindow))
+}
 
 type Controller struct {
 	checkinRepo  checkin.Repo
 	manualRepo   manualcheckin.Repo
 	sessionStore session.Storer
-	wsClients    map[*websocket.Conn]*wsClient
-}
-
-type wsClient struct {
-	checkedOutAfterDelta time.Duration
-	location             string
 }
 
 func NewController(db *sql.DB, sessionStore session.Storer) *Controller {
@@ -59,13 +60,12 @@ func NewController(db *sql.DB, sessionStore session.Storer) *Controller {
 		checkinRepo:  checkin.NewRepo(db),
 		manualRepo:   manualcheckin.NewRepo(db),
 		sessionStore: sessionStore,
-		wsClients:    make(map[*websocket.Conn]*wsClient),
 	}
 }
 
 func (controller *Controller) RegisterRoutes(app *fiber.App) {
-	// Use per-route auth (not Group.Use with prefix "/v1/checkins") to avoid
-	// covering the public POST /v1/checkins/guest-submissions.
+	// Use per-route auth rather than group middleware, so no prefix catches an
+	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/checkouts", authRequired, controller.Checkouts)
 	app.Patch("/v1/checkins/:planning_center_id/checked_out_confirmed", authRequired, controller.PatchCheckedOutConfirmed)
@@ -83,11 +83,6 @@ func (controller *Controller) Checkouts(c *fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusInternalServerError, "could not fetch session")
 		}
 		c.Locals("session", sess)
-	}
-
-	c.Locals("allowed", sess.Get("allowed"))
-	if websocket.IsWebSocketUpgrade(c) {
-		return controller.checkoutsWebsocket(c)
 	}
 
 	return controller.checkoutsWeb(c)
@@ -131,6 +126,12 @@ func (controller *Controller) checkoutsWeb(c *fiber.Ctx) error {
 			return fiber.ErrInternalServerError
 		}
 		html = strings.Replace(html, menu.Placeholder, menuHTML, 1)
+		html = static.InjectRuntimeConfig(html, static.RuntimeConfig{
+			MaxCheckedOutAfter:    maxCheckoutsWindow,
+			MaxLimit:              maxCheckoutsLimit,
+			DefaultLimit:          defaultCheckoutsLimit,
+			CheckedOutAfterBypass: checkedOutAfterBypassed(),
+		})
 
 		var htmlStream io.Reader = strings.NewReader(html)
 		if static.IsDev() {
@@ -142,6 +143,12 @@ func (controller *Controller) checkoutsWeb(c *fiber.Ctx) error {
 			)))
 		}
 
+		// The page embeds no child data, but it is the authenticated shell that
+		// loads the PII poll, so keep it no-store as defense in depth. It
+		// content-negotiates with the JSON branch on the same path, so Accept
+		// is a selection variable.
+		c.Set(fiber.HeaderCacheControl, "private, no-store")
+		c.Vary(fiber.HeaderAcceptEncoding, fiber.HeaderAccept)
 		c.Type("html")
 		return c.SendStream(htmlStream)
 	}
@@ -188,153 +195,10 @@ func (controller *Controller) checkoutsWeb(c *fiber.Ctx) error {
 // sendCheckoutsJSON writes the poll payload with a validator so the client's 3s
 // poll can revalidate instead of re-downloading an unchanged list. The checkouts
 // page polls far more often than the data changes, so most responses collapse
-// to an empty 304.
+// to an empty 304. Vary on Accept because this route content-negotiates: the
+// same path serves HTML or this payload depending on the request's Accept header.
 func sendCheckoutsJSON(c *fiber.Ctx, payload CheckoutsResponse) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return fiber.NewError(fiber.StatusInternalServerError, "could not encode checkouts")
-	}
-
-	// Weak validator: the identity representation is hashed here, but gzip may
-	// content-code it on the way out, and a weak tag is the correct validator
-	// when a weak transformation like compression is applied (RFC 9110 8.8.1).
-	sum := sha256.Sum256(body)
-	etag := `W/"` + hex.EncodeToString(sum[:16]) + `"`
-
-	// no-cache (not no-store) so the browser keeps the body and revalidates it
-	// on the next poll instead of refetching every time.
-	c.Set(fiber.HeaderCacheControl, "no-cache")
-	// Vary on Accept-Encoding because compression re-encodes the body, and on
-	// Accept because this route content-negotiates: the same path serves HTML
-	// or this payload depending on the request's Accept header.
-	c.Vary(fiber.HeaderAcceptEncoding, fiber.HeaderAccept)
-	c.Set(fiber.HeaderETag, etag)
-
-	if etagMatches(c.Get(fiber.HeaderIfNoneMatch), etag) {
-		return c.SendStatus(fiber.StatusNotModified)
-	}
-
-	// Set the content type directly rather than via c.Type, which treats its
-	// argument as a file extension and would fall back to octet-stream.
-	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
-	return c.Send(body)
-}
-
-// etagMatches reports whether an If-None-Match header covers the current etag.
-// The header may carry a list and may use the weak W/ prefix on either side.
-func etagMatches(ifNoneMatch, etag string) bool {
-	if ifNoneMatch == "" {
-		return false
-	}
-	if strings.TrimSpace(ifNoneMatch) == "*" {
-		return true
-	}
-	candidate := strings.TrimPrefix(etag, "W/")
-	for _, part := range strings.Split(ifNoneMatch, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		if strings.TrimPrefix(part, "W/") == candidate {
-			return true
-		}
-	}
-	return false
-}
-
-func (controller *Controller) checkoutsWebsocket(c *fiber.Ctx) error {
-	log := middleware.GetLogger(c)
-
-	return websocket.New(func(webscocketConn *websocket.Conn) {
-		defer webscocketConn.Close()
-		controller.wsClients[webscocketConn] = &wsClient{
-			checkedOutAfterDelta: defaultCheckedOutAfterDelta,
-		}
-		// c.Locals is added to the *websocket.Conn
-		slog.InfoContext(
-			c.Context(),
-			"client connected to websocket",
-			slog.String("allowed", fmt.Sprintf("%v", webscocketConn.Locals("allowed"))),
-			slog.String("id", webscocketConn.Params("id")),
-			slog.String("v", webscocketConn.Query("v")),
-			slog.String("session", webscocketConn.Cookies("session")),
-		)
-
-		// websocket.Conn bindings https://pkg.go.dev/github.com/fasthttp/websocket?tab=doc#pkg-index
-		var (
-			mt  int
-			msg []byte
-			err error
-		)
-
-		for {
-			if mt, msg, err = webscocketConn.ReadMessage(); err != nil {
-				log.WarnContext(c.Context(), "error reading from websocket", slog.String("error", err.Error()), slog.Any("err", err))
-				delete(controller.wsClients, webscocketConn)
-				break
-			}
-			filter := CheckinFilter{}
-			err = json.Unmarshal(msg, &filter)
-			if err != nil {
-				log.WarnContext(c.Context(), "cannot unmarshal filter", slog.String("error", err.Error()), slog.Any("err", err))
-				continue
-			}
-
-			log.InfoContext(c.Context(), "recv filter", slog.String("filter", fmt.Sprintf("%+v", filter)))
-
-			// Tied to the request context, not Background: websocket.New runs
-			// synchronously within the request lifetime, so c.Context() stays
-			// valid until the socket closes and gives faster teardown than a
-			// decoupled context. A cancelled request aborts in-flight queries
-			// and breaks the loop (see websocketQueryShouldBreak) instead of
-			// idling until the next client message.
-			checkins, err := controller.checkinRepo.ListCheckins(c.Context(), checkin.Filter{
-				LocationName:      controller.wsClients[webscocketConn].location,
-				CheckedOutAtAfter: time.Now().Add(controller.wsClients[webscocketConn].checkedOutAfterDelta),
-			})
-			if err != nil {
-				log.ErrorContext(c.Context(), "cannot list checkins", slog.String("error", err.Error()), slog.Any("err", err))
-				if websocketQueryShouldBreak(c.Context()) {
-					delete(controller.wsClients, webscocketConn)
-					break
-				}
-				continue
-			}
-
-			manualCheckins, err := controller.manualRepo.ListManualCheckins(c.Context(), manualcheckin.Filter{
-				CheckedOutAtAfter: time.Now().Add(controller.wsClients[webscocketConn].checkedOutAfterDelta),
-				Recent:            true,
-			})
-			if err != nil {
-				log.ErrorContext(c.Context(), "cannot list manual checkins", slog.String("error", err.Error()), slog.Any("err", err))
-				if websocketQueryShouldBreak(c.Context()) {
-					delete(controller.wsClients, webscocketConn)
-					break
-				}
-				continue
-			}
-
-			checkins = sortCheckins(checkins)
-			manualCheckins = sortManualCheckins(manualCheckins)
-			msg, err = json.Marshal(CheckoutsResponse{
-				Checkins:       repoCheckinSliceToOutput(checkins),
-				ManualCheckins: repoManualCheckinSliceToOutput(manualCheckins),
-			})
-			if err != nil {
-				log.ErrorContext(c.Context(), "cannot marshal checkins", slog.String("error", err.Error()), slog.Any("err", err))
-				continue
-			}
-
-			if err = webscocketConn.WriteMessage(mt, msg); err != nil {
-				log.WarnContext(c.Context(), "cannot write to websocket", slog.String("error", err.Error()))
-				webscocketConn.Close()
-
-				delete(controller.wsClients, webscocketConn)
-
-				break
-			}
-		}
-	})(c)
+	return conditional.SendRevalidatedJSON(c, payload, fiber.HeaderAccept)
 }
 
 func (controller *Controller) PatchCheckedOutConfirmed(c *fiber.Ctx) error {
@@ -378,9 +242,17 @@ func (controller *Controller) PatchCheckedOutConfirmed(c *fiber.Ctx) error {
 	return c.JSON(repoCheckinToOutput(updated))
 }
 
+// The dev bypass is read once, on first use. Leave it unset in production.
+var checkedOutAfterBypassed = sync.OnceValue(func() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("BYPASS_CHECKED_OUT_AFTER_LIMIT")), "true")
+})
+
 func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 	locationGroupName := c.Query("location_group_name", "")
 	var err error
+	// One anchor for both duration params and the window cutoff, so exactly
+	// -24h sits on the boundary instead of just outside it.
+	now := time.Now()
 
 	if locationGroupName != "" {
 		locationGroupName, err = url.QueryUnescape(locationGroupName)
@@ -394,6 +266,7 @@ func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 		PlanningCenterID:  c.Query("planning_center_id"),
 		FirstName:         c.Query("first_name"),
 		LastName:          c.Query("last_name"),
+		Limit:             defaultCheckoutsLimit,
 	}
 
 	if idStr := c.Query("id"); idStr != "" {
@@ -437,7 +310,7 @@ func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 		// try time.ParseDuration
 		ago, err := time.ParseDuration(cobStr)
 		if err == nil {
-			filter.CheckedOutAtBefore = time.Now().Add(ago)
+			filter.CheckedOutAtBefore = now.Add(ago)
 		} else {
 			filter.CheckedOutAtBefore, err = time.ParseInLocation(time.RFC3339, cobStr, time.UTC)
 			if err != nil {
@@ -449,12 +322,16 @@ func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 	if coaStr := c.Query("checked_out_after"); coaStr != "" {
 		ago, err := time.ParseDuration(coaStr)
 		if err == nil {
-			filter.CheckedOutAtAfter = time.Now().Add(ago)
+			filter.CheckedOutAtAfter = now.Add(ago)
 		} else {
 			filter.CheckedOutAtAfter, err = time.ParseInLocation(time.RFC3339, coaStr, time.UTC)
 			if err != nil {
 				return checkin.Filter{}, errors.New("cannot parse checked_out_after")
 			}
+		}
+
+		if !checkedOutAfterAllowed(filter.CheckedOutAtAfter, now, checkedOutAfterBypassed()) {
+			return checkin.Filter{}, errors.New("checked_out_after must be within the last 24 hours")
 		}
 	}
 
@@ -616,17 +493,4 @@ type Checkin struct {
 type CheckoutsResponse struct {
 	Checkins       []Checkin `json:"checkins"`
 	ManualCheckins []Checkin `json:"manual_checkins"`
-}
-
-type CheckinFilter struct {
-	Location         string    `json:"location"`
-	CheckedOutBefore time.Time `json:"checked_out_before"`
-	CheckedOutAfter  time.Time `json:"checked_out_after"`
-}
-
-// websocketQueryShouldBreak reports whether a checkouts-websocket list error
-// should close the loop. A cancelled request context means every future query
-// fails the same way, so break instead of idling until the next message.
-func websocketQueryShouldBreak(ctx context.Context) bool {
-	return ctx.Err() != nil
 }
