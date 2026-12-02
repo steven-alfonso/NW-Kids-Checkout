@@ -2,6 +2,20 @@
 
 This file guides coding agents working in this repo. Keep changes small, follow existing patterns, and prefer clarity over cleverness.
 
+## Agent skills
+
+### Issue tracker
+
+Issues, specs, and PRs live in the `steven-alfonso/NW-Kids-Checkout` fork, never the `JobadSayas/NW-Kids-Checkout` parent, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage roles, using their default label strings. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 ## Build, run, lint, test
 
 ### Go app (Makefile-driven)
