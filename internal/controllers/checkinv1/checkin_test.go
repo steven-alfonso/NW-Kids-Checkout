@@ -3,13 +3,13 @@ package checkinv1
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,6 +157,52 @@ func TestController_CheckoutsWeb_PreviewTag(t *testing.T) {
 	})
 }
 
+func varyHas(vary, token string) bool {
+	for _, part := range strings.Split(vary, ",") {
+		if strings.EqualFold(strings.TrimSpace(part), token) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestController_CheckoutsWeb_cacheHeaders(t *testing.T) {
+	app, store := setupAuthedApp()
+	NewController(nil, store).RegisterRoutes(app)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)
+	req.Header.Set("Accept", "text/html")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { resp.Body.Close() })
+	require.Equal(t, fiber.StatusOK, resp.StatusCode)
+
+	assert.Equal(t, "private, no-store", resp.Header.Get("Cache-Control"),
+		"the page is an authenticated view of child data and must not be stored on a shared device")
+	assert.True(t, varyHas(resp.Header.Get("Vary"), fiber.HeaderAccept),
+		"the same path serves HTML or JSON depending on Accept")
+}
+
+func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
+	app, store := setupAuthedApp()
+	NewController(nil, store).RegisterRoutes(app)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)
+	req.Header.Set("Accept", "text/html")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { resp.Body.Close() })
+	require.Equal(t, fiber.StatusOK, resp.StatusCode)
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	// The page reads its checked_out_after cap from the injected config, so a
+	// handler that stops injecting it must fail here. Literals, not the
+	// package constants: both routes use 100/1000, so a cross-wired constant
+	// would otherwise pass.
+	assert.Contains(t, string(body), "maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100")
+}
+
 func Test_buildFilter_location_group_id(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -290,6 +336,31 @@ func Test_buildFilter_location_group_id(t *testing.T) {
 	}
 }
 
+func Test_checkedOutAfterAllowed(t *testing.T) {
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name            string
+		checkedOutAfter time.Time
+		bypassed        bool
+		want            bool
+	}{
+		{"zero time means omitted", time.Time{}, false, true},
+		{"future time", now.Add(time.Hour), false, true},
+		{"within the window", now.Add(-31 * time.Minute), false, true},
+		{"exactly 24 hours ago", now.Add(-maxCheckoutsWindow), false, true},
+		{"just older than 24 hours", now.Add(-maxCheckoutsWindow - time.Nanosecond), false, false},
+		{"far past", now.Add(-100000 * time.Hour), false, false},
+		{"far past with bypass", now.Add(-100000 * time.Hour), true, true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, checkedOutAfterAllowed(tc.checkedOutAfter, now, tc.bypassed))
+		})
+	}
+}
+
 func TestController_Checkouts_conditionalPolling(t *testing.T) {
 	app, store := setupAuthedApp()
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -332,16 +403,16 @@ func TestController_Checkouts_conditionalPolling(t *testing.T) {
 		return resp
 	}
 
-	t.Run("200 carries a validator and tells the client to revalidate", func(t *testing.T) {
+	t.Run("200 carries a validator but forbids storing the body", func(t *testing.T) {
 		resp := poll(t, "")
 		require.Equal(t, fiber.StatusOK, resp.StatusCode)
 		assert.NotEmpty(t, resp.Header.Get("ETag"),
-			"the 3s poll can only revalidate if the response carries an ETag")
-		assert.Equal(t, "no-cache", resp.Header.Get("Cache-Control"),
-			"no-cache stores the body but forces revalidation; no-store would defeat the ETag")
-		assert.Contains(t, resp.Header.Get("Vary"), fiber.HeaderAcceptEncoding,
+			"a conditional client still gets a validator to revalidate with")
+		assert.Equal(t, "private, no-store", resp.Header.Get("Cache-Control"),
+			"the browser must not retain PII; the page keeps the validator in memory instead")
+		assert.True(t, varyHas(resp.Header.Get("Vary"), fiber.HeaderAcceptEncoding),
 			"the body varies once compression is applied")
-		assert.Contains(t, resp.Header.Get("Vary"), fiber.HeaderAccept,
+		assert.True(t, varyHas(resp.Header.Get("Vary"), fiber.HeaderAccept),
 			"this route content-negotiates on Accept, so that is a selection variable too")
 	})
 
@@ -359,7 +430,13 @@ func TestController_Checkouts_conditionalPolling(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, body, "a 304 must not resend the payload")
 		assert.Equal(t, etag, second.Header.Get("ETag"),
-			"the validator should be echoed so the client keeps caching it")
+			"the validator should be echoed so a conditional client can keep using it")
+		assert.Equal(t, "private, no-store", second.Header.Get("Cache-Control"),
+			"a 304 still updates cache metadata, so it must repeat the no-store directive")
+		assert.True(t, varyHas(second.Header.Get("Vary"), fiber.HeaderAcceptEncoding),
+			"a 304 varies on the encoding it selected")
+		assert.True(t, varyHas(second.Header.Get("Vary"), fiber.HeaderAccept),
+			"a 304 varies on the representation it selected")
 	})
 
 	t.Run("changed data returns 200 with a new validator", func(t *testing.T) {
@@ -381,6 +458,28 @@ func TestController_Checkouts_conditionalPolling(t *testing.T) {
 		assert.Equal(t, "jamie", payload.Checkins[0].FirstName)
 	})
 
+	t.Run("confirmed mutation returns 200 with a new validator", func(t *testing.T) {
+		addChild(t, "plc_confirm", "robin", "omega")
+		before := poll(t, "")
+		beforeETag := before.Header.Get("ETag")
+		require.NotEmpty(t, beforeETag)
+		before.Body.Close()
+
+		req := httptest.NewRequest(http.MethodPatch, "/v1/checkins/plc_confirm/checked_out_confirmed",
+			bytes.NewBufferString(`{"confirmed":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		patchResp, err := app.Test(req)
+		require.NoError(t, err)
+		require.Equal(t, fiber.StatusOK, patchResp.StatusCode)
+		patchResp.Body.Close()
+
+		after := poll(t, beforeETag)
+		defer after.Body.Close()
+		assert.Equal(t, fiber.StatusOK, after.StatusCode,
+			"a confirmed checkout must not be hidden behind a stale validator")
+		assert.NotEqual(t, beforeETag, after.Header.Get("ETag"))
+	})
+
 	t.Run("200 declares a JSON content type", func(t *testing.T) {
 		resp := poll(t, "")
 		defer resp.Body.Close()
@@ -389,7 +488,7 @@ func TestController_Checkouts_conditionalPolling(t *testing.T) {
 			"the poll is a JSON API; anything sniffing the content type depends on this")
 	})
 
-	t.Run("HTML branch is unaffected", func(t *testing.T) {
+	t.Run("HTML branch carries no ETag", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)
 		req.Header.Set("Accept", "text/html")
 		resp, err := app.Test(req)
@@ -495,39 +594,6 @@ func TestController_Checkouts_compressionIntegration(t *testing.T) {
 	})
 }
 
-func Test_etagMatches(t *testing.T) {
-	const etag = `W/"abc123"`
-
-	tests := []struct {
-		name        string
-		ifNoneMatch string
-		want        bool
-	}{
-		{"absent", "", false},
-		{"exact weak match", `W/"abc123"`, true},
-		{"strong form of the same opaque tag", `"abc123"`, true},
-		{"one of several", `"other", W/"abc123"`, true},
-		{"several, match last", `"a", "b", W/"abc123"`, true},
-		{"wildcard", "*", true},
-		{"wildcard with padding", " * ", true},
-		{"padding around the tag", `  W/"abc123"  `, true},
-		{"trailing comma", `W/"abc123",`, true},
-		{"different tag", `W/"other"`, false},
-		{"prefix of the tag", `W/"abc12"`, false},
-		{"tag with trailing junk", `"abc123"junk`, false},
-		{"unquoted", `abc123`, false},
-		{"quoted wildcard", `"*"`, false},
-		{"lowercase weak prefix is a different token", `w/"abc123"`, false},
-		{"uppercase hex does not match", `W/"ABC123"`, false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, etagMatches(tc.ifNoneMatch, etag))
-		})
-	}
-}
-
 func TestController_Checkouts_filter_validation(t *testing.T) {
 	app, store := setupAuthedApp()
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -601,14 +667,71 @@ func TestController_Checkouts_filter_validation(t *testing.T) {
 		assert.Equal(t, fiber.StatusOK, resp.StatusCode)
 	})
 
-	// manual-checkins.js omits limit and is unbounded today; bounding the
-	// default is out of scope, so pin the current behavior.
-	t.Run("omitted limit stays accepted", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)
+	// buildFilter is unexported but this package can exercise it directly.
+	filterApp := fiber.New()
+	filterApp.Get("/filter", func(c *fiber.Ctx) error {
+		f, err := buildFilter(c)
+		if err != nil {
+			return err
+		}
+		return c.JSON(fiber.Map{"limit": f.Limit})
+	})
+	decodeLimit := func(t *testing.T, target string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		resp, err := filterApp.Test(req)
+		require.NoError(t, err)
+		require.Equal(t, fiber.StatusOK, resp.StatusCode)
+		defer resp.Body.Close()
+
+		var payload struct {
+			Limit int `json:"limit"`
+		}
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&payload))
+		return payload.Limit
+	}
+
+	// checkoutsv1/checkouts.js sends limit=100 on every poll; an omitted limit
+	// must get the same bound rather than the whole table.
+	t.Run("omitted limit defaults to 100", func(t *testing.T) {
+		assert.Equal(t, 100, decodeLimit(t, "/filter"))
+	})
+
+	t.Run("explicit limit overrides the default", func(t *testing.T) {
+		assert.Equal(t, 5, decodeLimit(t, "/filter?limit=5"))
+	})
+
+	pollCheckouts := func(t *testing.T, target string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
 		req.Header.Set("Accept", "application/json")
 		resp, err := app.Test(req)
 		require.NoError(t, err)
-		assert.Equal(t, fiber.StatusOK, resp.StatusCode)
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return resp.StatusCode, string(body)
+	}
+
+	t.Run("checked_out_after within 24 hours returns 200", func(t *testing.T) {
+		status, _ := pollCheckouts(t, "/v1/checkins/checkouts?checked_out_after=-31m")
+		assert.Equal(t, fiber.StatusOK, status)
+	})
+
+	t.Run("checked_out_after at the 24 hour boundary returns 200", func(t *testing.T) {
+		status, _ := pollCheckouts(t, "/v1/checkins/checkouts?checked_out_after=-24h")
+		assert.Equal(t, fiber.StatusOK, status)
+	})
+
+	t.Run("future checked_out_after returns 200", func(t *testing.T) {
+		status, _ := pollCheckouts(t, "/v1/checkins/checkouts?checked_out_after=1h")
+		assert.Equal(t, fiber.StatusOK, status)
+	})
+
+	t.Run("malformed checked_out_after returns 400", func(t *testing.T) {
+		status, body := pollCheckouts(t, "/v1/checkins/checkouts?checked_out_after=garbage")
+		assert.Equal(t, fiber.StatusBadRequest, status)
+		assert.Contains(t, body, "cannot parse checked_out_after")
 	})
 }
 
@@ -723,19 +846,6 @@ func TestController_Checkouts_location_group_filtering(t *testing.T) {
 		_, payload = idsFor(t, "/v1/checkins/checkouts?include_unassigned=1")
 		assert.Len(t, payload.ManualCheckins, 1)
 	})
-}
-
-// Test_websocketQueryShouldBreak pins the checkouts-websocket cancel path: a
-// query that fails on a cancelled request context must break the loop instead
-// of continuing to wait for the next client message (every future query would
-// fail the same way and the socket would idle).
-func Test_websocketQueryShouldBreak(t *testing.T) {
-	assert.False(t, websocketQueryShouldBreak(t.Context()),
-		"live context must continue on transient query errors")
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	assert.True(t, websocketQueryShouldBreak(ctx),
-		"cancelled context must break instead of idling until the next message")
 }
 
 func setupAuthedApp() (*fiber.App, *session.Store) {

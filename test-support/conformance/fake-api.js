@@ -1,5 +1,6 @@
 // Mutable fake of the checkouts API. Every test gets its own state, so polls,
 // confirmations, and simulated failures are isolated.
+import { createHash } from 'node:crypto';
 import { BASE_TIME, GROUPS, defaultChildren, childKey } from './fixtures.js';
 
 export function createState(overrides = {}) {
@@ -8,6 +9,7 @@ export function createState(overrides = {}) {
     children: defaultChildren(),
     groupsStatus: 200,
     groupsGate: null,
+    checkoutsStatus: 200,
     ignoreLimit: false,
     nextPollFailure: null,
     confirmStatus: 204,
@@ -95,7 +97,8 @@ export async function installFakeApi(page, initialState = createState()) {
       method: request.method(),
       path,
       search: url.search,
-      body
+      body,
+      headers: request.headers()
     });
 
     if (path === '/v1/location_groups') {
@@ -117,6 +120,15 @@ export async function installFakeApi(page, initialState = createState()) {
     }
 
     if (path === '/v1/checkins/checkouts') {
+      if (state.checkoutsStatus !== 200) {
+        await route.fulfill({
+          status: state.checkoutsStatus,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'forced checkouts failure' })
+        });
+        return;
+      }
+
       if (state.nextPollFailure) {
         const mode = state.nextPollFailure;
         state.nextPollFailure = null;
@@ -149,10 +161,26 @@ export async function installFakeApi(page, initialState = createState()) {
         state.groups,
         state.ignoreLimit
       );
+      const payload = JSON.stringify(listPayload(filtered));
+      const etag = `W/"${createHash('sha256').update(payload).digest('hex').slice(0, 32)}"`;
+      if (request.headers()['if-none-match'] === etag) {
+        await route.fulfill({
+          status: 304,
+          headers: {
+            ETag: etag,
+            'Cache-Control': 'private, no-store'
+          }
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(listPayload(filtered))
+        headers: {
+          ETag: etag,
+          'Cache-Control': 'private, no-store'
+        },
+        body: payload
       });
       return;
     }

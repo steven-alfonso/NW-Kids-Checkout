@@ -12,7 +12,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/filesystem"
@@ -160,8 +162,8 @@ func TestFilteredFSBlocksHTML(t *testing.T) {
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 
-	t.Run("blocks admin-guest-entries html via filtered FS", func(t *testing.T) {
-		_, err := fsys.Open("pages/admin-guest-entries/index.html")
+	t.Run("blocks another admin html via filtered FS", func(t *testing.T) {
+		_, err := fsys.Open("pages/admin/locations.html")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 
@@ -171,7 +173,7 @@ func TestFilteredFSBlocksHTML(t *testing.T) {
 	})
 
 	t.Run("still allows js", func(t *testing.T) {
-		f, err := fsys.Open("pages/guest-checkin/guest-checkin.js")
+		f, err := fsys.Open("pages/admin/locations.js")
 		require.NoError(t, err)
 		_ = f.Close()
 	})
@@ -195,14 +197,14 @@ func TestFilteredFSBlocksHTML(t *testing.T) {
 		require.Equal(t, fiber.StatusNotFound, resp.StatusCode)
 	})
 
-	t.Run("GET /static/pages/guest-checkin/guest-checkin.js still serves", func(t *testing.T) {
+	t.Run("GET /static/pages/admin/locations.js still serves", func(t *testing.T) {
 		app := fiber.New()
 		app.Use("/static", filesystem.New(filesystem.Config{
 			Root:       http.FS(NewFilteredFS()),
 			PathPrefix: "",
 			Browse:     true,
 		}))
-		req := httptest.NewRequest(http.MethodGet, "/static/pages/guest-checkin/guest-checkin.js", nil)
+		req := httptest.NewRequest(http.MethodGet, "/static/pages/admin/locations.js", nil)
 		resp, err := app.Test(req)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -541,4 +543,49 @@ func near(a, b, tol uint8) bool {
 		d = -d
 	}
 	return d <= int(tol)
+}
+
+func TestInjectRuntimeConfig(t *testing.T) {
+	const page = "<!doctype html><html><head><title>x</title></head><body></body></html>"
+
+	on := InjectRuntimeConfig(page, RuntimeConfig{
+		MaxCheckedOutAfter:    24 * time.Hour,
+		MaxLimit:              1000,
+		DefaultLimit:          100,
+		CheckedOutAfterBypass: true,
+	})
+	require.Contains(t, on, "<head>\n<script>window.NWKidsConfig={maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100,checkedOutAfterBypass:true}</script>")
+	require.Contains(t, on, "<title>x</title>")
+	require.Equal(t, 1, strings.Count(on, "NWKidsConfig"))
+
+	off := InjectRuntimeConfig(page, RuntimeConfig{
+		MaxCheckedOutAfter:    time.Hour,
+		MaxLimit:              50,
+		DefaultLimit:          10,
+		CheckedOutAfterBypass: false,
+	})
+	require.Contains(t, off, "<script>window.NWKidsConfig={maxCheckedOutAfterMs:3600000,maxLimit:50,defaultLimit:10,checkedOutAfterBypass:false}</script>")
+	require.NotContains(t, off, "checkedOutAfterBypass:true")
+
+	// A shell without <head> is left alone rather than corrupted.
+	const noHead = "<!doctype html><html><body></body></html>"
+	require.Equal(t, noHead, InjectRuntimeConfig(noHead, RuntimeConfig{MaxCheckedOutAfter: 24 * time.Hour, MaxLimit: 1000, DefaultLimit: 100}))
+}
+
+// The two shells that read this config must actually contain <head>, or the
+// injection silently no-ops and the policy stops reaching the page.
+func TestInjectRuntimeConfigRealShells(t *testing.T) {
+	cfg := RuntimeConfig{
+		MaxCheckedOutAfter:    24 * time.Hour,
+		MaxLimit:              1000,
+		DefaultLimit:          100,
+		CheckedOutAfterBypass: true,
+	}
+	for _, name := range []string{
+		"pages/checkoutsv1/checkouts.html",
+		"pages/manual-checkins/index.html",
+	} {
+		got := string(InjectRuntimeConfig(string(readEmbedded(t, name)), cfg))
+		require.Contains(t, got, "window.NWKidsConfig={maxCheckedOutAfterMs:86400000,maxLimit:1000,defaultLimit:100,checkedOutAfterBypass:true}", name)
+	}
 }

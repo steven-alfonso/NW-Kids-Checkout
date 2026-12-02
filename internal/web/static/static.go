@@ -7,7 +7,9 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed *
@@ -120,4 +122,28 @@ var allowedExt = map[string]struct{}{
 	".webp": {},
 	".avif": {},
 	".ico":  {},
+}
+
+// RuntimeConfig is the server policy the pages read from window.NWKidsConfig
+// to validate URL query parameters before polling.
+type RuntimeConfig struct {
+	MaxCheckedOutAfter    time.Duration
+	MaxLimit              int
+	DefaultLimit          int
+	CheckedOutAfterBypass bool
+}
+
+// InjectRuntimeConfig inserts the settings the pages read from
+// window.NWKidsConfig after <head>. The checkouts and manual check-ins pages
+// pre-check checked_out_after against the server's max window and limit against
+// the server's allowed range; the dev bypass makes the server accept an older
+// checked_out_after, so the client must not drop one the server would take.
+func InjectRuntimeConfig(html string, cfg RuntimeConfig) string {
+	script := "<script>window.NWKidsConfig={" +
+		"maxCheckedOutAfterMs:" + strconv.FormatInt(cfg.MaxCheckedOutAfter.Milliseconds(), 10) +
+		",maxLimit:" + strconv.Itoa(cfg.MaxLimit) +
+		",defaultLimit:" + strconv.Itoa(cfg.DefaultLimit) +
+		",checkedOutAfterBypass:" + strconv.FormatBool(cfg.CheckedOutAfterBypass) +
+		"}</script>"
+	return strings.Replace(html, "<head>", "<head>\n"+script, 1)
 }

@@ -9,9 +9,10 @@ const manualFirstName = document.getElementById('manual-first-name');
 const manualLastName = document.getElementById('manual-last-name');
 const manualSubmitButton = document.getElementById('manual-checkin-submit');
 
-const DEFAULT_CHECKED_OUT_AFTER = '-12h';
 const MANUAL_CHECKINS_REFRESH_INTERVAL_MS = 5000;
 let manualCheckinsController = null;
+let manualCheckinsEtag = null;
+let limitPrompted = false;
 
 function setPageStatus(message, tone = 'info') {
     pageStatus.classList.remove('hidden');
@@ -65,18 +66,50 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
+// Resolve the URL's limit once. An invalid value is replaced for the poll and
+// the page offers to fix the URL; declining still polls with the safe value.
+function limitForPoll() {
+    const params = new URLSearchParams(window.location.search);
+    const resolved = window.NWKidsApi.resolveLimit(params.get('limit'));
+    if (resolved.suggested && !limitPrompted) {
+        limitPrompted = true;
+        const original = params.get('limit');
+        if (window.confirm(`This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`)) {
+            params.set('limit', resolved.suggested);
+            const query = params.toString();
+            window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+        }
+    }
+    return resolved.limit;
+}
+
+function includeUncheckedParam(value) {
+    if (!value) return 'true';
+    // Emit only a canonical value. ParseBool accepts 1/t/true and 0/f/false
+    // but not arbitrary spellings such as "yes" or mixed case, so anything
+    // unrecognized falls back to the page default instead of a 400.
+    const lowered = value.toLowerCase();
+    if (lowered === '0' || lowered === 'f' || lowered === 'false') return 'false';
+    return 'true';
+}
+
 function buildManualCheckinsQuery() {
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams();
 
-    const checkedOutAfter = params.get('checked_out_after') || DEFAULT_CHECKED_OUT_AFTER;
-    query.set('checked_out_after', checkedOutAfter);
-
-    if (params.get('limit')) {
-        query.set('limit', params.get('limit'));
+    // Omit the window when the URL has none: the server applies its own
+    // default, so the two cannot drift.
+    const checkedOutAfter = window.NWKidsApi.safeCheckedOutAfter(params.get('checked_out_after'));
+    if (checkedOutAfter) {
+        query.set('checked_out_after', checkedOutAfter);
     }
 
-    query.set('include_unchecked', params.get('include_unchecked') || 'true');
+    const limit = limitForPoll();
+    if (limit) {
+        query.set('limit', limit);
+    }
+
+    query.set('include_unchecked', includeUncheckedParam(params.get('include_unchecked')));
     query.set('sort', 'created');
     return query.toString();
 }
@@ -175,12 +208,26 @@ async function loadManualCheckins() {
     manualCheckinsController = controller;
     try {
         const query = buildManualCheckinsQuery();
-        const checkins = await globalThis.fetchJson(`${API_URL}/v1/checkins/manual-checkins?${query}`, {
-            signal: controller.signal
+        const headers = {};
+        if (manualCheckinsEtag) {
+            headers['If-None-Match'] = manualCheckinsEtag;
+        }
+        const result = await globalThis.fetchJsonWithETag(`${API_URL}/v1/checkins/manual-checkins?${query}`, {
+            signal: controller.signal,
+            headers
         });
-        renderManualCheckins(Array.isArray(checkins) ? checkins : []);
+        if (result.etag) {
+            manualCheckinsEtag = result.etag;
+        }
+        if (result.notModified) {
+            return;
+        }
+        renderManualCheckins(Array.isArray(result.data) ? result.data : []);
     } catch (error) {
         if (error?.name === 'AbortError') return;
+        // The rows are replaced with an error row below, so the old validator
+        // no longer describes what is on screen. Fetch a full body next time.
+        manualCheckinsEtag = null;
         if (error instanceof window.SessionExpiredError) {
             window.location.href = '/login?next=' + encodeURIComponent(
                 window.location.pathname + window.location.search
@@ -201,6 +248,38 @@ async function loadManualCheckins() {
         }
     }
 }
+
+// The rendered rows, wiped to a blank slate. Both bfcache handlers call
+// it, so the list of cleared state lives in one place.
+function resetManualCheckins() {
+    // The validator describes the pre-navigation payload. Sending it would earn
+    // a 304, and loadManualCheckins returns on a 304 without rendering, leaving
+    // the just-emptied rows blank.
+    manualCheckinsEtag = null;
+    if (manualCheckinsBody) manualCheckinsBody.replaceChildren();
+}
+
+// pagehide with persisted fires before the browser freezes the page, and DOM
+// changes made there are part of the frozen snapshot. Wiping here, not only on
+// pageshow, is what stops the restored frame painting the pre-navigation rows.
+function handlePagehide(event) {
+    if (!event || !event.persisted) return;
+    resetManualCheckins();
+}
+
+// A back/forward cache restore brings back the DOM from before the navigation,
+// including children's names. The response headers cannot reach the bfcache, so
+// drop the rendered rows and let the API decide whether the session is valid.
+function handlePageshow(event) {
+    if (!event || !event.persisted) return;
+    // Idempotent after handlePagehide, and the fallback for a browser that
+    // restores a page without firing pagehide with persisted.
+    resetManualCheckins();
+    loadManualCheckins();
+}
+
+window.addEventListener('pagehide', handlePagehide);
+window.addEventListener('pageshow', handlePageshow);
 
 window.createManualCheckin = createManualCheckin;
 window.toggleManualCheckinModal = toggleManualCheckinModal;
