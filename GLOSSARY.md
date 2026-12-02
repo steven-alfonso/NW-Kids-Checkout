@@ -29,7 +29,7 @@ _Avoid_: called, collected
 A **Checkout** a volunteer has marked as finished, meaning the **Child** was handed to whoever came for them. A **Confirmed** **Checkout** is never **Overdue**.
 
 **Overdue**:
-A **Checkout** that is still unconfirmed five minutes or more after the **Child** left. The board's colour steps are presentation, not a definition of urgency.
+A **Checkout** that is still unconfirmed five minutes or more after the **Child** left. The board's color steps are presentation, not a definition of urgency.
 _Avoid_: late
 
 **Security Code**:
@@ -56,7 +56,7 @@ The external check-in system that owns the children, the rooms and the services.
 _Avoid_: PC API, Planning Center Online
 
 **Event**:
-A recurring Kids service — Weekend Experience, Wednesday Night Live — under which **Locations** and **Checkouts** are organised.
+A recurring Kids service — Weekend Experience, Wednesday Night Live — under which **Locations** and **Checkouts** are organized.
 _Avoid_: session
 
 **Check Window**:
