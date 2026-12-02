@@ -24,6 +24,14 @@ import {
   replaceWithAllSelectionInURL,
   replaceWithEmptySelectionInURL
 } from '../../shared/lib/urlFilters.js';
+import {
+  SessionExpiredError,
+  defaultLimit,
+  fetchCheckoutsJson,
+  resolveLimit,
+  safeCheckedOutAfter,
+  sessionExpiredRedirect
+} from '../../shared/lib/poll.js';
 
 const OVERDUE_CUTOFF_MS = OVERDUE_MINUTES * 60 * 1000;
 
@@ -143,6 +151,8 @@ export function useCheckouts() {
   const badgeJiggling = ref(false);
 
   let activeController = null;
+  let checkoutsEtag = null;
+  let limitPrompted = false;
   let previewBlocked = false;
   let previewHandler = null;
   let knownChildIds = new Set();
@@ -413,11 +423,35 @@ export function useCheckouts() {
     }
   }
 
+  // An invalid limit is replaced for the poll and the page offers to fix the
+  // URL once. Declining still polls with the safe value, so a hand-edited link
+  // cannot 400 every three seconds.
+  function limitForPoll() {
+    const current = new URLSearchParams(urlSearch.value);
+    const resolved = resolveLimit(current.get('limit'));
+    if (resolved.suggested && !limitPrompted) {
+      limitPrompted = true;
+      const original = current.get('limit');
+      if (
+        window.confirm(
+          `This link asks for limit=${original}, which isn't valid. Use ${resolved.suggested} instead?`
+        )
+      ) {
+        current.set('limit', resolved.suggested);
+        const query = current.toString();
+        replaceURL(`${query ? `?${query}` : ''}${window.location.hash}`);
+      }
+    }
+    return resolved.limit || String(defaultLimit());
+  }
+
   function buildPollParams() {
     const params = new URLSearchParams();
     const current = new URLSearchParams(urlSearch.value);
-    params.set('limit', current.get('limit') || '100');
-    const checkedOutAfter = current.get('checked_out_after');
+    params.set('limit', limitForPoll());
+    const checkedOutAfter = safeCheckedOutAfter(
+      current.get('checked_out_after')
+    );
     if (checkedOutAfter) {
       params.set('checked_out_after', checkedOutAfter);
     }
@@ -510,18 +544,31 @@ export function useCheckouts() {
       const fetchSignature = urlSearch.value;
       const filterChanged = fetchSignature !== lastFetchParams;
 
-      const response = await fetch(
+      const result = await fetchCheckoutsJson(
         `/v1/checkins/checkouts/?${buildPollParams().toString()}`,
-        { signal: controller.signal }
+        { signal: controller.signal, etag: checkoutsEtag }
       );
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      if (controller.signal.aborted) return;
+      if (result.etag) checkoutsEtag = result.etag;
+
+      if (result.notModified) {
+        // The validator is held in memory, so a 304 means the current rows are
+        // still correct. Re-apply client-side filters if the URL changed and
+        // let the clock refresh the relative timestamps.
+        pollFailed.value = false;
+        if (filterChanged) {
+          knownChildIds = new Set(
+            children.value.map(getChildId).filter(Boolean)
+          );
+          clearFlash();
+          lastFetchParams = fetchSignature;
+        }
+        badgeCount.value = overdueCount.value;
+        refreshSheet();
+        return;
       }
 
-      const data = await response.json();
-      if (controller.signal.aborted) return;
-
-      const combined = normalizeCheckoutsResponse(data).map((child) => ({
+      const combined = normalizeCheckoutsResponse(result.data).map((child) => ({
         ...child,
         checked_out_at_ms: getCheckedOutTimestamp(child.checked_out_at)
       }));
@@ -533,7 +580,14 @@ export function useCheckouts() {
       await applyChildren(reuseUnchangedChildren(children.value, sorted));
     } catch (error) {
       if (error?.name === 'AbortError') return;
+      if (error instanceof SessionExpiredError) {
+        sessionExpiredRedirect();
+        return;
+      }
       console.error('Error fetching children data:', error);
+      // The rows are discarded below, so the old validator no longer matches
+      // anything on screen. Fetch a full body on the next poll.
+      checkoutsEtag = null;
       pollFailed.value = true;
       children.value = [];
       // Match vanilla: a failed poll hides the overdue badge rather than
@@ -853,6 +907,40 @@ export function useCheckouts() {
     }
   );
 
+  // The back/forward cache restores the pre-navigation DOM, including child
+  // names and security codes, and response headers cannot reach it. Wipe every
+  // render surface before the browser snapshots the page and again on restore.
+  function resetBoardState() {
+    children.value = [];
+    knownChildIds = new Set();
+    lastFetchParams = null;
+    clearFlash();
+    checkoutsEtag = null;
+    overrides.clear();
+    if (childrenList.value) childrenList.value.replaceChildren();
+    if (sheetOpen.value) closeSheet();
+    sheetRows.value = [];
+    sheetCount.value = 0;
+    badgeCount.value = 0;
+    badgeJiggling.value = false;
+    pollFailed.value = false;
+  }
+
+  function onPagehide(event) {
+    if (!event || !event.persisted) return;
+    resetBoardState();
+  }
+
+  function onPageshow(event) {
+    if (!event || !event.persisted) return;
+    // Idempotent after pagehide, and the fallback for a browser that restores
+    // without firing pagehide with persisted.
+    resetBoardState();
+    if (activeController) activeController.abort();
+    activeController = null;
+    fetchChildrenData();
+  }
+
   watch(
     sheetOpen,
     (open) => {
@@ -878,6 +966,8 @@ export function useCheckouts() {
     clockTimer = setInterval(tick, 1000);
     pollTimer = setInterval(() => fetchChildrenData({ poll: true }), 3000);
 
+    window.addEventListener('pagehide', onPagehide);
+    window.addEventListener('pageshow', onPageshow);
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('resize', onResize);
     if (window.visualViewport) {
@@ -900,6 +990,8 @@ export function useCheckouts() {
     if (activeController) activeController.abort();
     if (flashTimer) clearTimeout(flashTimer);
     if (jiggleTimer) clearTimeout(jiggleTimer);
+    window.removeEventListener('pagehide', onPagehide);
+    window.removeEventListener('pageshow', onPageshow);
     document.removeEventListener('keydown', onKeydown);
     window.removeEventListener('resize', onResize);
     if (previewHandler) {

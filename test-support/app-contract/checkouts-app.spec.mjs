@@ -288,3 +288,53 @@ test('accepts dev preview rows and stops polling', async ({ page }, testInfo) =>
   await page.clock.runFor(3100);
   await expect(page.locator('#children-list .child-time')).toHaveCount(3);
 });
+
+test('revalidates an unchanged poll without replacing rows', async ({
+  page
+}, testInfo) => {
+  await openBoard(page, testInfo);
+  await page.evaluate(() => {
+    const row = document.querySelector('#children-list > div');
+    if (!row) throw new Error('no child row to track');
+    window.__childBeforePoll = row;
+  });
+
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes('/v1/checkins/checkouts') &&
+      response.status() === 304
+  );
+  await page.clock.runFor(3000);
+  const response = await responsePromise;
+
+  expect(response.request().headers()['if-none-match']).toBeTruthy();
+  await expect(page.locator('#children-list .child-time')).toHaveCount(7);
+  expect(
+    await page.evaluate(
+      () =>
+        window.__childBeforePoll === document.querySelector('#children-list > div')
+    )
+  ).toBe(true);
+});
+
+test('wipes rows and redirects when a bfcache restore finds no session', async ({
+  page
+}, testInfo) => {
+  const state = createState();
+  await openBoard(page, testInfo, { state });
+  state.checkoutsStatus = 401;
+
+  const navigation = page.waitForURL(/\/login\?next=/);
+  await page
+    .evaluate(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true })
+      );
+    })
+    .catch(() => {});
+  await navigation;
+
+  expect(page.url()).toContain(
+    `next=${encodeURIComponent(testInfo.project.metadata.pagePath)}`
+  );
+});
