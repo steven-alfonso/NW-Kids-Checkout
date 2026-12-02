@@ -11,15 +11,16 @@ import (
 	"kids-checkin/internal/controllers/middleware"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"kids-checkin/internal/controllers/checkinv1"
 	"kids-checkin/internal/controllers/eventv1"
-	"kids-checkin/internal/controllers/guestcheckinv1"
 	"kids-checkin/internal/controllers/locationgroupv1"
 	"kids-checkin/internal/controllers/locationv1"
 	"kids-checkin/internal/controllers/manualcheckinv1"
@@ -28,6 +29,7 @@ import (
 	"kids-checkin/internal/controllers/session"
 	"kids-checkin/internal/db"
 	"kids-checkin/internal/repo/metrics"
+	sessionrepo "kids-checkin/internal/repo/session"
 	"kids-checkin/internal/web/menu"
 	"kids-checkin/internal/web/static"
 
@@ -38,71 +40,57 @@ import (
 	"github.com/gofiber/storage/sqlite3"
 )
 
-func StartServer(ctx context.Context, port int, dbFilepath string) error {
-	// One spelling for both connections: InitDB only logs the absolute path
-	// and opens the given spelling, so trim once here. Otherwise a padded
-	// path would open the trimmed file for the app database and a spaced
-	// filename for the session store.
-	dbFilepath = strings.TrimSpace(dbFilepath)
+// errorHandler renders errors as JSON, keeping the "sorry" key the frontend
+// reads. A 5xx response carries a generic message; the detail goes to the log
+// so internal errors are not echoed to the client.
+func errorHandler(ctx *fiber.Ctx, err error) error {
+	code := fiber.StatusInternalServerError
 
-	database, err := db.InitDB(dbFilepath)
-	if err != nil {
-		return fmt.Errorf("init db: %w", err)
+	message := ""
+	if e, ok := errors.AsType[*fiber.Error](err); ok {
+		message = e.Message
+		code = e.Code
 	}
 
-	// The session store points at the same database file, using the same
-	// spelling so both connections name one file.
-	storage := sqlite3.New(sqlite3.Config{
-		Database: dbFilepath,
-		Reset:    false, // Don't clear sessions on start
-	})
+	acceptsHTML := ctx.Accepts("html") != ""
+	wantsHTML := acceptsHTML || strings.HasSuffix(ctx.Path(), ".html")
+	if code == fiber.StatusNotFound && wantsHTML {
+		f, openErr := static.EmbeddedFS.Open("pages/errors/404.html")
+		if openErr != nil {
+			middleware.GetLogger(ctx).ErrorContext(ctx.Context(), "failed to open 404 page",
+				slog.String("error", openErr.Error()),
+				slog.String("method", ctx.Method()),
+				slog.String("path", ctx.Path()),
+			)
+			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"sorry": "Internal Server Error"})
+		}
+		defer f.Close()
 
-	// 2. Setup Session Middleware with 2-week TTL
-	store := fibersession.New(fibersession.Config{
-		Storage:        storage,
-		Expiration:     180 * 24 * time.Hour, // 180-day TTL
-		CookieHTTPOnly: true,                 // Security: prevents JS from reading cookie
-		CookieSameSite: "Lax",
-	})
+		ctx.Status(code)
+		ctx.Type("html")
+		return ctx.SendStream(f)
+	}
 
+	if code >= fiber.StatusInternalServerError {
+		middleware.GetLogger(ctx).ErrorContext(ctx.Context(), "internal server error",
+			slog.String("error", err.Error()),
+			slog.String("method", ctx.Method()),
+			slog.String("path", ctx.Path()),
+			slog.Int("status", code),
+		)
+		message = "Internal Server Error"
+	}
+
+	if writeErr := ctx.Status(code).JSON(fiber.Map{"sorry": message}); writeErr != nil {
+		// Defensive only: a single-key map cannot fail to marshal.
+		_ = ctx.Status(fiber.StatusInternalServerError).SendString("Internal Server Error")
+	}
+	return nil
+}
+
+func newServerApp(database *sql.DB, store *fibersession.Store, paginationStore planningcenterv1.PaginationStore) *fiber.App {
 	app := fiber.New(fiber.Config{
-		// Override default error handler
-		ErrorHandler: func(ctx *fiber.Ctx, err error) error {
-			// Status code defaults to 500
-			code := fiber.StatusInternalServerError
-
-			// Retrieve the custom status code if it's a *fiber.Error
-
-			message := ""
-			if e, ok := errors.AsType[*fiber.Error](err); ok {
-				message = e.Message
-				code = e.Code
-			}
-
-			acceptsHTML := ctx.Accepts("html") != ""
-			wantsHTML := acceptsHTML || strings.HasSuffix(ctx.Path(), ".html")
-			if code == fiber.StatusNotFound && wantsHTML {
-				f, openErr := static.EmbeddedFS.Open("pages/errors/404.html")
-				if openErr != nil {
-					return ctx.Status(fiber.StatusInternalServerError).SendString("Internal Server Error")
-				}
-				defer f.Close()
-
-				ctx.Status(code)
-				ctx.Type("html")
-				return ctx.SendStream(f)
-			}
-
-			// Send custom error page
-			err = ctx.Status(code).SendString(fmt.Sprintf(`{"sorry":"%s"}`, message))
-			if err != nil {
-				// In case the SendFile fails
-				return ctx.Status(fiber.StatusInternalServerError).SendString("Internal Server Error")
-			}
-
-			// Return from handler
-			return nil
-		},
+		ErrorHandler: errorHandler,
 	})
 	app.Use(middleware.RequestLogger())
 	app.Use(middleware.HTTPAccessLogger())
@@ -110,8 +98,9 @@ func StartServer(ctx context.Context, port int, dbFilepath string) error {
 	// Registered before the routes and the /static mount so every response,
 	// including the chunked HTML pages, is compressed on the way out.
 	app.Use(middleware.Compress())
+	app.Use(middleware.NoIndex())
 
-	registerRoutes(app, database, store, storage)
+	registerRoutes(app, database, store, paginationStore)
 
 	app.Get("manifest.webmanifest", func(c *fiber.Ctx) error {
 		f, err := static.EmbeddedFS.Open("manifest.webmanifest")
@@ -186,6 +175,41 @@ func StartServer(ctx context.Context, port int, dbFilepath string) error {
 		Browse:     true,
 	}))
 
+	return app
+}
+
+func StartServer(ctx context.Context, port int, dbFilepath string) error {
+	// One spelling for both connections: InitDB only logs the absolute path
+	// and opens the given spelling, so trim once here. Otherwise a padded
+	// path would open the trimmed file for the app database and a spaced
+	// filename for the session store.
+	dbFilepath = strings.TrimSpace(dbFilepath)
+
+	database, err := db.InitDB(dbFilepath)
+	if err != nil {
+		return fmt.Errorf("init db: %w", err)
+	}
+
+	// The session store points at the same database file, using the same
+	// spelling so both connections name one file.
+	storage := sqlite3.New(sqlite3.Config{
+		Database: dbFilepath,
+		Table:    sessionrepo.Table,
+		Reset:    false, // Don't clear sessions on start
+	})
+
+	// 2. Setup Session Middleware with 2-week TTL
+	store := fibersession.New(fibersession.Config{
+		Storage:        storage,
+		Expiration:     180 * 24 * time.Hour, // 180-day TTL
+		CookieHTTPOnly: true,                 // Security: prevents JS from reading cookie
+		CookieSameSite: "Lax",
+		CookieSecure:   cookieSecure(),
+	})
+	slog.Info("session cookie", slog.Bool("secure", cookieSecure()))
+
+	app := newServerApp(database, store, storage)
+
 	slog.Info("server listening", slog.Int("port", port))
 
 	// Without this, a signal-aware root context would be swallowed: signal
@@ -226,6 +250,24 @@ func StartServer(ctx context.Context, port int, dbFilepath string) error {
 
 	slog.Info("server stopped")
 	return nil
+}
+
+// cookieSecure reports whether the session cookie carries the Secure flag.
+// It defaults to false so the current HTTP deployment keeps working. Set
+// COOKIE_SECURE=true only when every browser URL is https://. The environment
+// is read once, on the first call.
+var cookieSecure = newCookieSecure(os.Getenv)
+
+func newCookieSecure(getenv func(string) string) func() bool {
+	return sync.OnceValue(func() bool {
+		return parseCookieSecure(getenv("COOKIE_SECURE"))
+	})
+}
+
+// parseCookieSecure reports whether value enables the flag. Only the literal
+// true, case-insensitive and trimmed, does.
+func parseCookieSecure(value string) bool {
+	return strings.EqualFold(strings.TrimSpace(value), "true")
 }
 
 // shouldSuppressListenError reports whether a Listen error is a clean
@@ -322,8 +364,11 @@ func registerRoutes(app *fiber.App, db *sql.DB, sessionStore *fibersession.Store
 	manualCheckinController := manualcheckinv1.NewController(db, sessionStore)
 	manualCheckinController.RegisterRoutes(app)
 
-	guestCheckinController := guestcheckinv1.NewController(db, sessionStore)
-	guestCheckinController.RegisterRoutes(app)
+	// Guest check-in is disabled, so /guest-checkin,
+	// /v1/checkins/guest-submissions*, and /admin/guest-entries are not
+	// registered. Re-enable only with an Access bypass for the public paths and
+	// a Turnstile check on the form; see the runbook for the full revival list
+	// (docs/expose-the-app-to-the-internet.md).
 
 	locationV1Controller := locationv1.NewController(db, sessionStore)
 	locationV1Controller.RegisterRoutes(app)

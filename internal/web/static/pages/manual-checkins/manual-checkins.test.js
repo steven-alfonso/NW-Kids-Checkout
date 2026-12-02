@@ -8,10 +8,13 @@ const apiScriptPath = path.resolve(process.cwd(), 'internal/web/static/js/api.js
 const script = fs.readFileSync(scriptPath, 'utf8');
 const apiScript = fs.readFileSync(apiScriptPath, 'utf8');
 
-function loadWindow({ url = 'http://localhost/' } = {}) {
+function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
     const virtualConsole = new VirtualConsole();
     virtualConsole.on('jsdomError', (e) => {
-        if (e.message.includes('Not implemented: navigation')) return;
+        if (e.message.includes('Not implemented: navigation')) {
+            if (navigationLog) navigationLog.push(e.message);
+            return;
+        }
         console.error(e);
     });
     const dom = new JSDOM(`<!doctype html>
@@ -33,7 +36,10 @@ function loadWindow({ url = 'http://localhost/' } = {}) {
     dom.window.fetch = async (url, opts) => {
         return {ok: true, status: 200, json: async () => [], text: async () => ''};
     };
-    dom.window.setInterval = () => 0;
+    dom.window.setInterval = (callback) => {
+        dom.window.__manualRefresh = callback;
+        return 0;
+    };
     if (!dom.window.AbortController) {
         dom.window.AbortController = class {
             constructor() {
@@ -44,6 +50,13 @@ function loadWindow({ url = 'http://localhost/' } = {}) {
             }
         };
     }
+    // The server injects this into the page shell before the scripts run.
+    dom.window.NWKidsConfig = {
+        maxCheckedOutAfterMs: 24 * 60 * 60 * 1000,
+        maxLimit: 1000,
+        defaultLimit: 100,
+        checkedOutAfterBypass: false
+    };
     dom.window.eval(apiScript);
     dom.window.eval(script);
     return dom.window;
@@ -54,7 +67,8 @@ describe('manual-checkins', () => {
         const window = loadWindow();
         const query = window.buildManualCheckinsQuery();
         const params = new URLSearchParams(query);
-        expect(params.get('checked_out_after')).toBe('-12h');
+        // The server applies its own checked_out_after default when omitted.
+        expect(params.get('checked_out_after')).toBe(null);
         expect(params.get('include_unchecked')).toBe('true');
         expect(params.get('sort')).toBe('created');
         expect(params.get('limit')).toBe(null);
@@ -72,6 +86,61 @@ describe('manual-checkins', () => {
         expect(params.get('limit')).toBe('50');
     });
 
+    it('drops a stale checked_out_after so the server applies its default', () => {
+        const window = loadWindow({
+            url: 'http://localhost/?checked_out_after=-31000m'
+        });
+        const query = window.buildManualCheckinsQuery();
+        const params = new URLSearchParams(query);
+        expect(params.get('checked_out_after')).toBe(null);
+    });
+
+    it('clamps an invalid limit and offers to rewrite the URL', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=5000' });
+        window.confirm = () => true;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('1000');
+        expect(window.location.search).toContain('limit=1000');
+    });
+
+    it('keeps the URL hash when it rewrites the limit', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=abc#overdue' });
+        window.confirm = () => true;
+        window.buildManualCheckinsQuery();
+        expect(window.location.hash).toBe('#overdue');
+        expect(window.location.search).toContain('limit=100');
+    });
+
+    it('falls back to true for an unparseable include_unchecked', () => {
+        const window = loadWindow({ url: 'http://localhost/?include_unchecked=yes' });
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('include_unchecked')).toBe('true');
+    });
+
+    it('honors the ParseBool false spellings', () => {
+        for (const value of ['0', 'f', 'FALSE', 'False']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('false');
+        }
+    });
+
+    it('maps the ParseBool true spellings to true', () => {
+        for (const value of ['1', 't', 'TRUE', 'TrUe']) {
+            const window = loadWindow({ url: `http://localhost/?include_unchecked=${value}` });
+            const params = new URLSearchParams(window.buildManualCheckinsQuery());
+            expect(params.get('include_unchecked')).toBe('true');
+        }
+    });
+
+    it('keeps the URL when the user declines the limit fix', () => {
+        const window = loadWindow({ url: 'http://localhost/?limit=0' });
+        window.confirm = () => false;
+        const params = new URLSearchParams(window.buildManualCheckinsQuery());
+        expect(params.get('limit')).toBe('100');
+        expect(window.location.search).toContain('limit=0');
+    });
+
     it('formats checked out timestamps', () => {
         const window = loadWindow();
         expect(window.formatCheckedOutAt('')).toBe('—');
@@ -81,11 +150,212 @@ describe('manual-checkins', () => {
         expect(window.formatCheckedOutAt(value)).toBe(expected);
     });
 
+    it('clears the rendered rows and refetches on a bfcache restore', async () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        const calls = [];
+        window.fetch = async (url, opts = {}) => {
+            if (!String(url).includes('/v1/checkins/manual-checkins')) {
+                return {ok: true, status: 200, json: async () => []};
+            }
+            calls.push(opts.headers || {});
+            return {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [
+                    {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+                ]
+            };
+        };
+
+        await new Promise(resolve => setTimeout(resolve, 10));
+        const before = calls.length;
+        expect(before).toBeGreaterThan(0);
+        expect(body.textContent).toContain('Ada');
+
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        // Rows are gone before the refetch resolves, so the stale name cannot
+        // stay on screen while the API is asked about the session.
+        expect(body.childNodes.length).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // The validator described the pre-navigation payload, so sending it
+        // would earn a 304 against the cleared rows.
+        expect(calls.length).toBeGreaterThan(before);
+        expect(calls.slice(before).every(headers => headers['If-None-Match'] === undefined)).toBe(true);
+        expect(body.textContent).toContain('Ada');
+    });
+
+    it('leaves the rendered rows alone on a pageshow that is not a bfcache restore', () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        window.renderManualCheckins([
+            {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+        ]);
+
+        let fetchCount = 0;
+        window.fetch = async (url) => {
+            if (String(url).includes('/v1/checkins/manual-checkins')) fetchCount++;
+            return {ok: true, status: 200, json: async () => []};
+        };
+
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: false});
+        window.dispatchEvent(event);
+
+        expect(body.textContent).toContain('Ada');
+        expect(fetchCount).toBe(0);
+    });
+
+    it('empties the table when the page is stored in the bfcache', () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        window.renderManualCheckins([
+            {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'}
+        ]);
+
+        let fetchCount = 0;
+        window.fetch = async (url) => {
+            if (String(url).includes('/v1/checkins/manual-checkins')) fetchCount++;
+            return {ok: true, status: 200, json: async () => []};
+        };
+
+        const event = new window.Event('pagehide');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        // pagehide runs before the browser freezes the page, so the snapshot is
+        // already empty and the restore cannot paint the pre-navigation rows.
+        expect(body.childNodes.length).toBe(0);
+        expect(fetchCount).toBe(0);
+    });
+
+    it('sends the user to the login page when the restore refetch finds no session', async () => {
+        const navigations = [];
+        const window = loadWindow({navigationLog: navigations});
+        const body = window.document.getElementById('manual-checkins-body');
+        const row = {public_id: 'a1', first_name: 'Ada', last_name: 'Lovelace', checked_out_at: '2024-01-01T00:00:00Z'};
+        let status = 200;
+        window.fetch = async () => status === 200
+            ? {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [row]
+            }
+            : {
+                ok: false,
+                status: 401,
+                headers: {get: () => null},
+                json: async () => ({error: 'Unauthorized'})
+            };
+
+        // Let the load-time fetch finish before arming the 401, so the restore
+        // is what discovers the dead session.
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(body.textContent).toContain('Ada');
+        expect(navigations).toHaveLength(0);
+
+        status = 401;
+        const event = new window.Event('pageshow');
+        Object.defineProperty(event, 'persisted', {value: true});
+        window.dispatchEvent(event);
+
+        expect(body.childNodes.length).toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // A 401 takes the SessionExpired branch, which redirects and returns
+        // before the generic error banner is written.
+        expect(navigations).toHaveLength(1);
+        expect(window.document.getElementById('page-status').textContent).toBe('');
+        expect(body.childNodes.length).toBe(0);
+    });
+
     it('renders a zero-state message', () => {
         const window = loadWindow();
         window.renderManualCheckins([]);
         const body = window.document.getElementById('manual-checkins-body');
         expect(body.innerHTML).toContain('No manual check-ins found.');
+    });
+
+    it('sends the last ETag and leaves the rendered rows alone on a 304', async () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        const calls = [];
+
+        window.fetch = async (url, opts = {}) => {
+            if (!String(url).includes('/v1/checkins/manual-checkins')) {
+                return {ok: true, status: 200, json: async () => []};
+            }
+            calls.push({url: String(url), headers: opts.headers || {}});
+            if (opts.headers && opts.headers['If-None-Match']) {
+                return {
+                    ok: false,
+                    status: 304,
+                    headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : null)},
+                    json: async () => {
+                        throw new Error('a 304 must not be parsed');
+                    }
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [{public_id: 'm1', first_name: 'Ada', last_name: 'Lovelace'}]
+            };
+        };
+
+        window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(body.textContent).toContain('Ada');
+
+        await window.__manualRefresh();
+
+        const lastCall = calls[calls.length - 1];
+        expect(lastCall.headers['If-None-Match']).toBe('W/"m1"');
+        expect(body.textContent).toContain('Ada');
+        expect(body.textContent).toContain('Lovelace');
+    });
+
+    it('drops the ETag after a failed load so recovery fetches a full body', async () => {
+        const window = loadWindow();
+        const body = window.document.getElementById('manual-checkins-body');
+        const calls = [];
+        let failNext = false;
+
+        window.fetch = async (url, opts = {}) => {
+            if (!String(url).includes('/v1/checkins/manual-checkins')) {
+                return {ok: true, status: 200, json: async () => []};
+            }
+            calls.push({url: String(url), headers: opts.headers || {}});
+            if (failNext) throw new Error('offline');
+            return {
+                ok: true,
+                status: 200,
+                headers: {get: (name) => (name === 'ETag' ? 'W/"m1"' : 'application/json')},
+                json: async () => [{public_id: 'm1', first_name: 'Ada', last_name: 'Lovelace'}]
+            };
+        };
+
+        window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(body.textContent).toContain('Ada');
+
+        failNext = true;
+        await window.__manualRefresh(); // fails and replaces the rows with an error
+        expect(body.textContent).toContain('Unable to load');
+
+        failNext = false;
+        await window.__manualRefresh();
+
+        const lastCall = calls[calls.length - 1];
+        expect(lastCall.headers['If-None-Match']).toBeUndefined();
+        expect(body.textContent).toContain('Ada');
     });
 
     it('renders manual check-in rows with status and actions', () => {

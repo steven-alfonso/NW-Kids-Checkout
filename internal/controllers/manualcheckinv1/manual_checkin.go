@@ -5,13 +5,17 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"kids-checkin/internal/controllers/conditional"
 	"kids-checkin/internal/controllers/middleware"
 	"kids-checkin/internal/controllers/session"
 	"kids-checkin/internal/repo"
@@ -23,6 +27,28 @@ import (
 )
 
 const defaultCheckedOutAfterDelta = -12 * time.Hour
+
+// The repo skips its LIMIT clause when filter.Limit is 0, so an unbounded
+// caller gets the whole table -- every child's name and checkout time. Bound
+// both an omitted ?limit= and an explicit one, and keep checked_out_after
+// within the last 24 hours.
+const (
+	defaultManualCheckinsLimit = 100
+	maxManualCheckinsLimit     = 1000
+	maxManualCheckinsWindow    = 24 * time.Hour
+)
+
+// checkedOutAfterAllowed reports whether t is within the allowed window.
+// A zero time means omitted, future times are fine, and the dev bypass
+// accepts anything.
+func checkedOutAfterAllowed(t, now time.Time, bypassed bool) bool {
+	return bypassed || t.IsZero() || !t.Before(now.Add(-maxManualCheckinsWindow))
+}
+
+// The dev bypass is read once, on first use. Leave it unset in production.
+var checkedOutAfterBypassed = sync.OnceValue(func() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("BYPASS_CHECKED_OUT_AFTER_LIMIT")), "true")
+})
 
 type Controller struct {
 	manualRepo   manualcheckin.Repo
@@ -37,8 +63,8 @@ func NewController(db *sql.DB, sessionStore session.Storer) *Controller {
 }
 
 func (controller *Controller) RegisterRoutes(app *fiber.App) {
-	// Use per-route auth to avoid covering the public POST /v1/checkins/guest-submissions
-	// (a Group.Use with prefix "/v1/checkins" would match that public route).
+	// Use per-route auth rather than group middleware, so no prefix catches an
+	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/manual-checkins", authRequired, controller.GetManualCheckins)
 	app.Post("/v1/checkins/manual-checkins", authRequired, controller.PostManualCheckin)
@@ -70,7 +96,10 @@ func (controller *Controller) GetManualCheckins(c *fiber.Ctx) error {
 	} else {
 		manualCheckins = sortManualCheckins(manualCheckins)
 	}
-	return c.JSON(repoManualCheckinSliceToOutput(manualCheckins))
+	// The list carries PII, so it is no-store; the page keeps the validator in
+	// memory and revalidates it. This endpoint always serves JSON, so
+	// Accept-Encoding is the only representation selection variable.
+	return conditional.SendRevalidatedJSON(c, repoManualCheckinSliceToOutput(manualCheckins))
 }
 
 func (controller *Controller) PostManualCheckin(c *fiber.Ctx) error {
@@ -241,7 +270,17 @@ func (controller *Controller) ManualCheckinsPage(c *fiber.Ctx) error {
 		return fiber.ErrInternalServerError
 	}
 	html := strings.Replace(string(content), menu.Placeholder, menuHTML, 1)
+	html = static.InjectRuntimeConfig(html, static.RuntimeConfig{
+		MaxCheckedOutAfter:    maxManualCheckinsWindow,
+		MaxLimit:              maxManualCheckinsLimit,
+		DefaultLimit:          defaultManualCheckinsLimit,
+		CheckedOutAfterBypass: checkedOutAfterBypassed(),
+	})
 
+	// The page embeds no child data, but it is the authenticated shell that
+	// loads the PII poll, so keep it no-store as defense in depth and consistent
+	// with the checkouts page.
+	c.Set(fiber.HeaderCacheControl, "private, no-store")
 	c.Type("html")
 	return c.Send([]byte(html))
 }
@@ -307,9 +346,15 @@ func sortManualCheckinsByCreated(checkins []manualcheckin.ManualCheckin) []manua
 }
 
 func buildManualFilter(c *fiber.Ctx) (manualcheckin.Filter, error) {
+	// One anchor for both duration params and the window cutoff, so exactly
+	// -24h sits on the boundary instead of just outside it.
+	now := time.Now()
+
 	filter := manualcheckin.Filter{
-		FirstName: c.Query("first_name"),
-		LastName:  c.Query("last_name"),
+		FirstName:     c.Query("first_name"),
+		LastName:      c.Query("last_name"),
+		Limit:         defaultManualCheckinsLimit,
+		SortByCreated: c.Query("sort") == "created",
 	}
 
 	if includeUnchecked := c.Query("include_unchecked"); includeUnchecked != "" {
@@ -336,8 +381,13 @@ func buildManualFilter(c *fiber.Ctx) (manualcheckin.Filter, error) {
 		if err != nil {
 			return manualcheckin.Filter{}, errors.New("cannot parse limit")
 		}
-		if limitInt < 0 {
+		// <= 0, not < 0: the repo treats Limit 0 as no limit at all, so
+		// accepting it returned the whole manual_checkins table.
+		if limitInt <= 0 {
 			return manualcheckin.Filter{}, errors.New("limit must be positive")
+		}
+		if limitInt > maxManualCheckinsLimit {
+			return manualcheckin.Filter{}, fmt.Errorf("limit must not exceed %d", maxManualCheckinsLimit)
 		}
 		filter.Limit = limitInt
 	}
@@ -345,7 +395,7 @@ func buildManualFilter(c *fiber.Ctx) (manualcheckin.Filter, error) {
 	if cobStr := c.Query("checked_out_before"); cobStr != "" {
 		ago, err := time.ParseDuration(cobStr)
 		if err == nil {
-			filter.CheckedOutAtBefore = time.Now().Add(ago)
+			filter.CheckedOutAtBefore = now.Add(ago)
 		} else {
 			filter.CheckedOutAtBefore, err = time.ParseInLocation(time.RFC3339, cobStr, time.UTC)
 			if err != nil {
@@ -357,12 +407,16 @@ func buildManualFilter(c *fiber.Ctx) (manualcheckin.Filter, error) {
 	if coaStr := c.Query("checked_out_after"); coaStr != "" {
 		ago, err := time.ParseDuration(coaStr)
 		if err == nil {
-			filter.CheckedOutAtAfter = time.Now().Add(ago)
+			filter.CheckedOutAtAfter = now.Add(ago)
 		} else {
 			filter.CheckedOutAtAfter, err = time.ParseInLocation(time.RFC3339, coaStr, time.UTC)
 			if err != nil {
 				return manualcheckin.Filter{}, errors.New("cannot parse checked_out_after")
 			}
+		}
+
+		if !checkedOutAfterAllowed(filter.CheckedOutAtAfter, now, checkedOutAfterBypassed()) {
+			return manualcheckin.Filter{}, errors.New("checked_out_after must be within the last 24 hours")
 		}
 	}
 
