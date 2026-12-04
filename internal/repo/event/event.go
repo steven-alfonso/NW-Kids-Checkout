@@ -51,6 +51,7 @@ func NewRepo(db repo.DBTX) Repo {
 	}
 }
 
+//nolint:dupl // symmetric code paths; shared machinery would obscure the SQL/params.
 func (r *sqliteRepo) GetEventByID(ctx context.Context, id int64) (Event, error) {
 	builder := squirrel.
 		Select("id", "name", "planning_center_id", "auto_fetch", "last_checked_out_time", "location_group_id").
@@ -79,6 +80,7 @@ func (r *sqliteRepo) GetEventByID(ctx context.Context, id int64) (Event, error) 
 	return event, nil
 }
 
+//nolint:dupl // symmetric code paths; shared machinery would obscure the SQL/params.
 func (r *sqliteRepo) GetEventByPlanningCenterID(ctx context.Context, planningCenterID string) (Event, error) {
 	builder := squirrel.
 		Select("id", "name", "planning_center_id", "auto_fetch", "last_checked_out_time", "location_group_id").

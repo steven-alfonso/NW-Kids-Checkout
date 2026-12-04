@@ -1,0 +1,33 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - dupl
+    - errorlint
+    - misspell
+    - rowserrcheck
+    - sqlclosecheck
+
+  settings:
+    dupl:
+      # The old per-handler content-type blocks were ~50 lines each; this
+      # catches that size of copy-paste without flagging short lookalikes.
+      threshold: 150
+
+  exclusions:
+    rules:
+      # Tests drive app.Test/httptest and intentionally leave cleanup to the
+      # test process; closure and duplicate checks belong on product code.
+      - linters: [bodyclose, dupl]
+        path: _test\.go
+
+      # Closing a database handle, rows, or a response body is not actionable
+      # in these paths. sqlclosecheck and rowserrcheck cover real leaks.
+      - linters: [errcheck]
+        text: 'Error return value of `.*\.(Close|Rollback)` is not checked'

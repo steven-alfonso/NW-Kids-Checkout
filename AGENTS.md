@@ -6,7 +6,8 @@ truth. Everything else lives in tests, types, the Makefile, or CI.
 ## Verify
 
 - `make` lists targets. `make test` is the full local gate; it needs a `.env` file.
-- CI also enforces `gofmt -l .`, `go vet ./...` (both tag sets), and `-trimpath` passes.
+- `make lint` runs golangci-lint with the checked-in config.
+- CI also enforces `gofmt -l .`, `go vet ./...` (both tag sets), golangci-lint, and `-trimpath` passes.
 
 ## API
 

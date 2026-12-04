@@ -335,9 +335,12 @@ func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 func parseLocationGroupIDs(c *fiber.Ctx) ([]int64, error) {
 	var ids []int64
 	var parseErr error
-	c.Request().URI().QueryArgs().VisitAll(func(key, value []byte) {
-		if parseErr != nil || string(key) != "location_group_id" {
-			return
+	for key, value := range c.Request().URI().QueryArgs().All() {
+		if parseErr != nil {
+			break
+		}
+		if string(key) != "location_group_id" {
+			continue
 		}
 		for part := range strings.SplitSeq(string(value), ",") {
 			part = strings.TrimSpace(part)
@@ -347,17 +350,17 @@ func parseLocationGroupIDs(c *fiber.Ctx) ([]int64, error) {
 			parsed, err := strconv.ParseInt(part, 10, 64)
 			if err != nil {
 				parseErr = errors.New("cannot parse location_group_id")
-				return
+				break
 			}
 			if parsed < 0 {
 				parseErr = errors.New("location_group_id must be positive")
-				return
+				break
 			}
 			if parsed > 0 {
 				ids = append(ids, parsed)
 			}
 		}
-	})
+	}
 	return ids, parseErr
 }
 

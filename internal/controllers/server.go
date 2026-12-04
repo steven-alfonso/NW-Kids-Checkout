@@ -218,6 +218,7 @@ func StartServer(ctx context.Context, port int, dbFilepath string) error {
 	// The stop channel keeps this goroutine from leaking when the caller
 	// never cancels (e.g. context.Background() in a test).
 	if ctx == nil {
+		//nolint:contextcheck // tests pass nil; a real caller inherits the signal context.
 		ctx = context.Background()
 	}
 	stopCh := make(chan struct{})

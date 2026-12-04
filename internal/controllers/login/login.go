@@ -12,7 +12,6 @@ import (
 
 	"kids-checkin/internal/controllers/middleware"
 	"kids-checkin/internal/controllers/session"
-	"kids-checkin/internal/repo/location"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
@@ -25,7 +24,6 @@ const (
 )
 
 type Controller struct {
-	repo         location.Repo
 	sessionStore session.Storer
 }
 

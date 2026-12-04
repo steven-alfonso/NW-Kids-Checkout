@@ -78,6 +78,12 @@ checkout-fetcher: build
 	mkdir -p $(dir $(KIDS_CHECKIN_DB_FILE)) && \
 	go tool godotenv $(BIN_PATH) checkout-fetcher --use-check-windows --service
 
+.PHONY: lint
+# Runs the checked-in .golangci.yml. Install once with:
+#   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+lint:
+	golangci-lint run
+
 .PHONY: test
 # Both tag sets are run. The dev-tagged packages hold every test for the
 # dev-only db-init command; without -tags dev those packages are skipped

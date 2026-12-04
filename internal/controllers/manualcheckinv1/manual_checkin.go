@@ -141,6 +141,7 @@ func (controller *Controller) PostManualCheckin(c *fiber.Ctx) error {
 	return c.JSON(repoManualCheckinToOutput(created))
 }
 
+//nolint:dupl // symmetric code paths; shared machinery would obscure the SQL/params.
 func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 	publicID := c.Params("public_id")
 	if publicID == "" {
@@ -184,6 +185,7 @@ func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 	return c.JSON(repoManualCheckinToOutput(updated))
 }
 
+//nolint:dupl // symmetric code paths; shared machinery would obscure the SQL/params.
 func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error {
 	publicID := c.Params("public_id")
 	if publicID == "" {
