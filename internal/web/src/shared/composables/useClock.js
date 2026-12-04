@@ -9,5 +9,11 @@ import { inject } from 'vue';
 export const CLOCK_KEY = 'nw-kids-clock';
 
 export function useClock() {
-  return inject(CLOCK_KEY);
+  const clock = inject(CLOCK_KEY, null);
+  if (!clock) {
+    throw new Error(
+      'useClock() requires the page clock. Provide CLOCK_KEY from the page root before rendering clock-driven components.'
+    );
+  }
+  return clock;
 }

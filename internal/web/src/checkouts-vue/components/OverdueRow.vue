@@ -1,7 +1,10 @@
 <script setup>
 import { computed } from 'vue';
+import ConfirmCheckbox from './ConfirmCheckbox.vue';
 import TimePill from './TimePill.vue';
 import {
+  displayChildName,
+  displaySecurityCode,
   getCheckedOutTimestamp,
   getLocationGroupColor,
   overdueGroupLabel
@@ -16,14 +19,8 @@ const props = defineProps({
 
 defineEmits(['confirm']);
 
-const fullName = computed(
-  () => `${props.child.first_name || ''} ${props.child.last_name || ''}`
-);
-const code = computed(() =>
-  props.child.source === 'manual'
-    ? '---'
-    : props.child.security_code || '----'
-);
+const fullName = computed(() => displayChildName(props.child));
+const code = computed(() => displaySecurityCode(props.child));
 const checkedOutAtMs = computed(
   () =>
     props.child.checked_out_at_ms ??
@@ -68,29 +65,14 @@ const groupLabel = computed(() =>
       </div>
       <div class="flex justify-between items-center">
         <div class="text-black text-base">{{ code }}</div>
-        <label
-          class="relative flex items-center cursor-pointer leading-none"
-          data-confirmed-label
-          :data-confirmed-state="confirmed ? 'confirmed' : 'unconfirmed'"
-        >
-          <input
-            type="checkbox"
-            class="sr-only child-confirmed-checkbox"
-            :aria-label="`Mark ${fullName} as confirmed`"
-            :data-child-id="childId"
-            :data-planning-center-id="child.planning_center_id || ''"
-            :data-public-id="child.public_id || ''"
-            :data-source="child.source || ''"
-            :checked="confirmed"
-            @change="$emit('confirm', $event)"
-          />
-          <img
-            :src="'/static/img/confirmed-checkbox.svg'"
-            alt=""
-            class="h-9 w-9 block"
-            data-confirmed-icon
-          />
-        </label>
+        <ConfirmCheckbox
+          :child="child"
+          :child-id="childId"
+          :full-name="fullName"
+          :confirmed="confirmed"
+          size="sm"
+          @confirm="$emit('confirm', $event)"
+        />
       </div>
     </div>
   </div>

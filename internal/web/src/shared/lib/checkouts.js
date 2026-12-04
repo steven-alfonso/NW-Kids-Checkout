@@ -17,6 +17,31 @@ export const PAUL_TOL_MUTED = [
   '#AA4499'
 ];
 
+export function displayChildName(child) {
+  return `${child?.first_name || ''} ${child?.last_name || ''}`;
+}
+
+export function displaySecurityCode(child) {
+  if (!child || child.source === 'manual') return '---';
+  return child.security_code || '----';
+}
+
+export function stableChildKey(child) {
+  const id = getChildId(child);
+  if (id) return id;
+  // A manual check-in without a public_id has no domain id. Fall back to the
+  // row's own fields instead of its array index so a prepended row does not
+  // re-key every anonymous row below it.
+  return [
+    'anonymous',
+    child?.source || '',
+    child?.checked_out_at_ms ?? child?.checked_out_at ?? '',
+    child?.first_name || '',
+    child?.last_name || '',
+    child?.security_code || ''
+  ].join(':');
+}
+
 export function getChildId(child) {
   if (!child) return '';
   if (child.source === 'manual') {

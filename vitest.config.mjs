@@ -1,4 +1,4 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
+import { configDefaults, defineConfig, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config.mjs';
 
 // Reuse the Vue plugin/aliases from the build config so component tests can
@@ -9,11 +9,8 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       exclude: [
-        '**/node_modules/**',
-        '**/.git/**',
+        ...configDefaults.exclude,
         '**/.worktrees/**',
-        '**/worktrees/**',
-        '.worktrees/**',
         'test-support/conformance/**',
         'test-support/app-contract/**',
         'test-results/**'

@@ -10,13 +10,6 @@ function mountPanel() {
   const open = ref(false);
   const groupsLoaded = ref(false);
   const groups = ref([]);
-  const selection = {
-    ids: new Set(),
-    names: new Set(),
-    includeUnassigned: false,
-    isEmpty: false,
-    hasGroupParam: false
-  };
 
   const app = createApp({
     setup() {
@@ -27,7 +20,7 @@ function mountPanel() {
           hideConfirmed: false,
           groups: groups.value,
           groupsLoaded: groupsLoaded.value,
-          selection,
+          unassignedChecked: false,
           selectAllText: 'Select all'
         });
     }

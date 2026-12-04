@@ -8,7 +8,7 @@ const props = defineProps({
   hideConfirmed: { type: Boolean, required: true },
   groups: { type: Array, default: () => [] },
   groupsLoaded: { type: Boolean, default: false },
-  selection: { type: Object, required: true },
+  unassignedChecked: { type: Boolean, default: false },
   selectAllText: { type: String, required: true }
 });
 
@@ -21,26 +21,6 @@ const emit = defineEmits([
 
 const controlsEl = ref(null);
 const inputEl = ref(null);
-
-function hasFilter() {
-  return (
-    props.selection.ids.size > 0 ||
-    props.selection.names.size > 0 ||
-    props.selection.includeUnassigned
-  );
-}
-
-function isGroupChecked(groupId) {
-  if (props.selection.isEmpty) return false;
-  if (!hasFilter()) return true;
-  return props.selection.ids.has(Number(groupId));
-}
-
-function isUnassignedChecked() {
-  if (props.selection.isEmpty) return false;
-  if (!hasFilter()) return true;
-  return props.selection.includeUnassigned;
-}
 
 function animate(expanded) {
   const element = controlsEl.value;
@@ -99,6 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', onResize));
           ref="inputEl"
           type="search"
           autocomplete="off"
+          aria-label="Search by name or code"
           placeholder="Search by name or code"
           :value="searchText"
           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base shadow-sm focus:border-slate-500 focus:outline-none md:flex-1 md:min-w-0"
@@ -153,7 +134,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', onResize));
                 type="checkbox"
                 :data-lg-id="String(group.id)"
                 class="h-4 w-4 rounded border-slate-300 cursor-pointer"
-                :checked="isGroupChecked(group.id)"
+                :checked="group.checked"
                 @change="
                   emit('group-change', {
                     id: group.id,
@@ -174,7 +155,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', onResize));
                 type="checkbox"
                 data-lg-id="unassigned"
                 class="h-4 w-4 rounded border-slate-300 cursor-pointer"
-                :checked="isUnassignedChecked()"
+                :checked="unassignedChecked"
                 @change="
                   emit('group-change', {
                     id: 'unassigned',

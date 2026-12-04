@@ -119,10 +119,16 @@ test('removes collapsed search controls from the tab order', async ({
     'hide-confirmed-toggle'
   );
 
-  await toggle.click();
+  await input.focus();
+  // A programmatic collapse does not move focus to the toggle the way a real
+  // click does; the panel must hand focus back before it becomes inert.
+  await page.evaluate(() =>
+    document.getElementById('search-toggle-button').click()
+  );
   await expect(controls).toHaveAttribute('inert', '');
   await expect(controls).toHaveAttribute('aria-hidden', 'true');
   await expect(input).toBeHidden();
+  await expect(toggle).toBeFocused();
 });
 
 test('focuses a visible fallback when the opener badge is hidden on close', async ({

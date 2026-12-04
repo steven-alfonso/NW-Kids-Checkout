@@ -121,11 +121,11 @@ jobs:
 
       # Neither Dockerfile installs Node, so the frontend suite is the only
       # thing pinning a Node version. jsdom 30 declares the narrowest engine
-      # range in the toolchain, and package.json mirrors it; 22 is the current
-      # LTS line and satisfies it.
+      # range in the toolchain, and package.json mirrors it; pin the floor
+      # so CI cannot run an older 22.x than the engines field allows.
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.22.2"
           cache: npm
 
       # package-lock.json is committed, so npm ci installs the exact tree the
@@ -183,7 +183,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.22.2"
           cache: npm
 
       - name: Install dependencies

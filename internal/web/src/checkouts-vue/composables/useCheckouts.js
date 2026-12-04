@@ -1,29 +1,19 @@
 import {
-  computed,
   nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
   shallowReactive,
-  shallowRef,
-  watch
+  shallowRef
 } from 'vue';
 import {
   CONFIRM_OVERRIDE_TTL_MS,
   FLASH_RESET_DELAY_MS,
-  OVERDUE_MINUTES,
-  compareByCheckoutId,
   getCheckedOutTimestamp,
   getChildId,
   normalizeCheckoutsResponse,
   sortCheckouts
 } from '../../shared/lib/checkouts.js';
-import {
-  getSelectedFromURL,
-  replaceSelectionInURL,
-  replaceWithAllSelectionInURL,
-  replaceWithEmptySelectionInURL
-} from '../../shared/lib/urlFilters.js';
 import {
   SessionExpiredError,
   defaultLimit,
@@ -32,54 +22,12 @@ import {
   safeCheckedOutAfter,
   sessionExpiredRedirect
 } from '../../shared/lib/poll.js';
+import { useCheckoutSearch } from './useCheckoutSearch.js';
+import { useOverdueSheet } from './useOverdueSheet.js';
 
-const OVERDUE_CUTOFF_MS = OVERDUE_MINUTES * 60 * 1000;
-
-const SHEET_FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])'
-].join(',');
-
-const SHEET_FOCUS_FALLBACKS = [
-  '#search-toggle-button',
-  '#children-list input[type="checkbox"]:not([disabled])'
-];
-
-function isVisibleFocusTarget(element) {
-  if (!element || element === document.body) return false;
-  if (!element.isConnected || typeof element.focus !== 'function') {
-    return false;
-  }
-  if (element.closest('[inert]')) return false;
-
-  // Walk the ancestor chain: an ancestor's display:none hides the target even
-  // when the target's own computed display is not "none".
-  for (
-    let node = element;
-    node && node.nodeType === 1;
-    node = node.parentElement
-  ) {
-    const style = window.getComputedStyle(node);
-    if (style.display === 'none' || style.visibility === 'hidden') {
-      return false;
-    }
-  }
-  return true;
-}
-
-function setPageHeaderInert(inert) {
-  const header = document.querySelector('header');
-  if (!header) return;
-  if (inert) {
-    header.setAttribute('inert', '');
-  } else {
-    header.removeAttribute('inert');
-  }
-}
+// A request that never settles would otherwise leave `activeController` set
+// forever, and the three-second poll exits early while it is non-null.
+const FETCH_TIMEOUT_MS = 15000;
 
 function sameChildFields(a, b) {
   const keys = Object.keys(a);
@@ -122,16 +70,15 @@ function callKebabMenuInitializer() {
   }
 }
 
+// Data core: fetching, polling, optimistic confirmations, arrival flashes, and
+// page lifecycle. Search/selection and the overdue sheet are composed on top.
 export function useCheckouts() {
   const children = shallowRef([]);
   const locationGroups = shallowRef([]);
   const groupsLoaded = ref(false);
   const nowMs = ref(Date.now());
-  const rawSearch = ref('');
-  const hideConfirmed = ref(false);
   const pollFailed = ref(false);
   const initialLoading = ref(true);
-  const searchOpen = ref(false);
   const urlSearch = ref(
     typeof window === 'undefined' ? '' : window.location.search
   );
@@ -141,14 +88,6 @@ export function useCheckouts() {
   const flashIds = shallowReactive(new Set());
 
   const childrenList = shallowRef(null);
-  const badgeEl = shallowRef(null);
-  const sheetEl = shallowRef(null);
-
-  const sheetOpen = ref(false);
-  const sheetRows = shallowRef([]);
-  const sheetCount = ref(0);
-  const badgeCount = ref(0);
-  const badgeJiggling = ref(false);
 
   let activeController = null;
   let checkoutsEtag = null;
@@ -158,54 +97,16 @@ export function useCheckouts() {
   let knownChildIds = new Set();
   let lastFetchParams = null;
   let flashTimer = null;
-  let jiggleTimer = null;
-  let lastOverdueCount = 0;
-  let sheetReturnFocus = null;
   let clockTimer = null;
   let pollTimer = null;
-  let bodyScrollLock = null;
-
-  const searchQuery = computed(() => rawSearch.value.trim());
-  const selection = computed(() =>
-    getSelectedFromURL(urlSearch.value, locationGroups.value)
-  );
-  const hasSelectionFilter = computed(
-    () =>
-      selection.value.ids.size > 0 ||
-      selection.value.names.size > 0 ||
-      selection.value.includeUnassigned
-  );
-  const allSelected = computed(() => {
-    if (!groupsLoaded.value) return false;
-    const current = selection.value;
-    if (current.isEmpty) return false;
-    if (!hasSelectionFilter.value) return true;
-    if (!current.includeUnassigned) return false;
-    return (
-      locationGroups.value.length > 0 &&
-      locationGroups.value.every((group) =>
-        current.ids.has(Number(group.id))
-      )
-    );
-  });
-  const selectAllText = computed(() =>
-    allSelected.value ? 'Deselect all' : 'Select all'
-  );
-
-  const childById = computed(() => {
-    const map = new Map();
-    children.value.forEach((child) => {
-      const id = getChildId(child);
-      if (id) map.set(id, child);
-    });
-    return map;
-  });
 
   function overrideFor(childId) {
     if (!childId) return null;
     const entry = overrides.get(childId);
     if (!entry) return null;
-    if (nowMs.value - entry.timestamp > CONFIRM_OVERRIDE_TTL_MS) return null;
+    // Read the wall clock, not the reactive tick. Reading nowMs here made every
+    // row's render depend on the one-second clock for the full override TTL.
+    if (Date.now() - entry.timestamp > CONFIRM_OVERRIDE_TTL_MS) return null;
     return entry;
   }
 
@@ -229,203 +130,22 @@ export function useCheckouts() {
     overrides.delete(childId);
   }
 
-  const visibleChildren = computed(() => {
-    let list = children.value;
-
-    if (hideConfirmed.value) {
-      list = list.filter((child) => !isConfirmed(child));
-    }
-    if (searchQuery.value) {
-      const query = searchQuery.value.toLowerCase();
-      list = list.filter((child) => {
-        const name =
-          `${child.first_name || ''} ${child.last_name || ''}`.toLowerCase();
-        const code = (child.security_code || '').toLowerCase();
-        return name.includes(query) || code.includes(query);
-      });
-    }
-
-    const current = selection.value;
-    if (current.isEmpty) return [];
-    if (current.ids.size > 0 || current.includeUnassigned) {
-      list = list.filter((child) => {
-        if (child.source === 'manual') return true;
-        const groupId = child.location_group_id;
-        if (groupId == null) return current.includeUnassigned;
-        return current.ids.has(Number(groupId));
-      });
-    }
-
-    return list.slice(0, 100);
+  const search = useCheckoutSearch({
+    children,
+    locationGroups,
+    groupsLoaded,
+    urlSearch,
+    isConfirmed,
+    onFilterChange: () => fetchChildrenData()
   });
 
-  function isOverdue(child, now) {
-    if (!child.checked_out_at_ms) return false;
-    if (isConfirmed(child)) return false;
-    return now - child.checked_out_at_ms >= OVERDUE_CUTOFF_MS;
-  }
-
-  const overdueChildren = computed(() => {
-    const now = nowMs.value;
-    return children.value
-      .filter((child) => isOverdue(child, now))
-      .sort(
-        (a, b) =>
-          b.checked_out_at_ms - a.checked_out_at_ms ||
-          compareByCheckoutId(a, b)
-      );
+  const sheet = useOverdueSheet({
+    children,
+    nowMs,
+    isConfirmed,
+    pollFailed
   });
 
-  // The badge only needs a count. Counting avoids materialising and sorting the
-  // rows once a second just to read their length.
-  const overdueCount = computed(() => {
-    const now = nowMs.value;
-    let count = 0;
-    for (const child of children.value) {
-      if (isOverdue(child, now)) count += 1;
-    }
-    return count;
-  });
-  const badgeHidden = computed(() => badgeCount.value === 0);
-  const badgeText = computed(() =>
-    badgeCount.value > 0
-      ? `${badgeCount.value} overdue. Tap to view`
-      : 'overdue'
-  );
-  const badgeAriaLabel = computed(() =>
-    badgeCount.value > 0
-      ? `${badgeCount.value} overdue checkouts, tap to view`
-      : 'No overdue checkouts'
-  );
-  const sheetCountLabel = computed(() =>
-    sheetCount.value > 0 ? `${sheetCount.value} overdue` : 'No overdue'
-  );
-
-  const emptyMessage = computed(() => {
-    if (searchQuery.value) return 'No matching children';
-    if (hideConfirmed.value) return 'No unconfirmed children';
-    return 'No children called yet';
-  });
-
-  function setSearchQuery(value) {
-    rawSearch.value = value;
-  }
-
-  function setHideConfirmed(value) {
-    hideConfirmed.value = Boolean(value);
-  }
-
-  function toggleSearch() {
-    searchOpen.value = !searchOpen.value;
-  }
-
-  function rowKey(child, index) {
-    const id = getChildId(child);
-    return id || `row-${index}`;
-  }
-
-  function isGroupChecked(groupId) {
-    const current = selection.value;
-    if (current.isEmpty) return false;
-    if (!hasSelectionFilter.value) return true;
-    return current.ids.has(Number(groupId));
-  }
-
-  function isUnassignedChecked() {
-    const current = selection.value;
-    if (current.isEmpty) return false;
-    if (!hasSelectionFilter.value) return true;
-    return current.includeUnassigned;
-  }
-
-  function replaceURL(nextSearch) {
-    history.replaceState(
-      null,
-      '',
-      nextSearch || window.location.pathname
-    );
-    urlSearch.value = window.location.search;
-  }
-
-  function commitSelection(ids, includeUnassigned) {
-    replaceURL(
-      replaceSelectionInURL(urlSearch.value, ids, includeUnassigned)
-    );
-    fetchChildrenData();
-  }
-
-  function commitEmptySelection() {
-    replaceURL(replaceWithEmptySelectionInURL(urlSearch.value));
-    fetchChildrenData();
-  }
-
-  function commitAllSelection() {
-    replaceURL(replaceWithAllSelectionInURL(urlSearch.value));
-    fetchChildrenData();
-  }
-
-  function onGroupChange({ id, checked }) {
-    const current = selection.value;
-    let ids = new Set();
-    let includeUnassigned = false;
-
-    if (current.isEmpty) {
-      ids = new Set();
-      includeUnassigned = false;
-    } else if (hasSelectionFilter.value) {
-      ids = new Set(current.ids);
-      includeUnassigned = current.includeUnassigned;
-    } else {
-      locationGroups.value.forEach((group) => ids.add(Number(group.id)));
-      includeUnassigned = true;
-    }
-
-    if (id === 'unassigned') {
-      includeUnassigned = Boolean(checked);
-    } else if (checked) {
-      ids.add(Number(id));
-    } else {
-      ids.delete(Number(id));
-    }
-
-    if (ids.size === 0 && !includeUnassigned) {
-      commitEmptySelection();
-    } else {
-      commitSelection(ids, includeUnassigned);
-    }
-  }
-
-  function onSelectAll() {
-    if (allSelected.value) {
-      commitEmptySelection();
-    } else {
-      commitAllSelection();
-    }
-  }
-
-  async function fetchLocationGroups() {
-    try {
-      const response = await fetch('/v1/location_groups', {
-        credentials: 'same-origin'
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      const data = await response.json();
-      let groups = [];
-      if (Array.isArray(data)) groups = data;
-      else if (Array.isArray(data.location_groups)) groups = data.location_groups;
-
-      locationGroups.value = groups;
-      groupsLoaded.value = true;
-    } catch (error) {
-      console.error('Error fetching location groups:', error);
-    }
-  }
-
-  // An invalid limit is replaced for the poll and the page offers to fix the
-  // URL once. Declining still polls with the safe value, so a hand-edited link
-  // cannot 400 every three seconds.
   function limitForPoll() {
     const current = new URLSearchParams(urlSearch.value);
     const resolved = resolveLimit(current.get('limit'));
@@ -443,6 +163,15 @@ export function useCheckouts() {
       }
     }
     return resolved.limit || String(defaultLimit());
+  }
+
+  function replaceURL(nextSearch) {
+    history.replaceState(
+      null,
+      '',
+      nextSearch || window.location.pathname
+    );
+    urlSearch.value = window.location.search;
   }
 
   function buildPollParams() {
@@ -513,8 +242,8 @@ export function useCheckouts() {
     const previousScrollTop = list ? list.scrollTop : 0;
 
     children.value = sortedChildren;
-    badgeCount.value = overdueCount.value;
-    refreshSheet();
+    sheet.updateCounts();
+    sheet.refresh();
 
     await nextTick();
     requestAnimationFrame(() => {
@@ -536,10 +265,12 @@ export function useCheckouts() {
     if (poll && activeController) return;
 
     let controller = null;
+    let timeout = null;
     try {
       if (activeController) activeController.abort();
       controller = new AbortController();
       activeController = controller;
+      timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
       const fetchSignature = urlSearch.value;
       const filterChanged = fetchSignature !== lastFetchParams;
@@ -563,8 +294,8 @@ export function useCheckouts() {
           clearFlash();
           lastFetchParams = fetchSignature;
         }
-        badgeCount.value = overdueCount.value;
-        refreshSheet();
+        sheet.updateCounts();
+        sheet.refresh();
         return;
       }
 
@@ -590,14 +321,18 @@ export function useCheckouts() {
       checkoutsEtag = null;
       pollFailed.value = true;
       children.value = [];
+      // Forget arrivals from the discarded payload so recovery does not flash
+      // every row as if it were newly checked out.
+      knownChildIds = new Set();
+      clearFlash();
       // Match vanilla: a failed poll hides the overdue badge rather than
       // leaving a stale count that opens an empty sheet. An already-open sheet
-      // still retains its rows because refreshSheet exits on pollFailed.
-      badgeCount.value = 0;
-      badgeJiggling.value = false;
+      // still retains its rows because refresh() exits on pollFailed.
+      sheet.handlePollFailure();
       await nextTick();
       if (childrenList.value) childrenList.value.scrollTop = 0;
     } finally {
+      if (timeout) clearTimeout(timeout);
       if (activeController === controller) {
         activeController = null;
         initialLoading.value = false;
@@ -605,16 +340,9 @@ export function useCheckouts() {
     }
   }
 
-  function revertCheckbox(checkbox, previousConfirmed, childId) {
-    checkbox.checked = Boolean(previousConfirmed);
-    clearOverride(childId);
-  }
-
-  async function confirmCheckedOut(child, event) {
-    const checkbox = event.target;
+  async function confirmCheckedOut(child, confirmed) {
     const childId = getChildId(child);
-    const previousConfirmed = isConfirmed(child);
-    const nextConfirmed = checkbox.checked;
+    const nextConfirmed = Boolean(confirmed);
 
     if (childId && confirming.has(childId)) return;
 
@@ -622,7 +350,6 @@ export function useCheckouts() {
     if (child.source === 'manual') {
       if (!child.public_id) {
         console.error('Missing public_id for manual confirmation');
-        revertCheckbox(checkbox, previousConfirmed, childId);
         return;
       }
       endpoint = `/v1/checkins/manual-checkins/${encodeURIComponent(
@@ -631,12 +358,10 @@ export function useCheckouts() {
     } else {
       if (child.source && child.source !== 'planning_center') {
         console.warn(`Skipping confirmation for source: ${child.source}`);
-        revertCheckbox(checkbox, previousConfirmed, childId);
         return;
       }
       if (!child.planning_center_id) {
         console.error('Missing planning_center_id for confirmation');
-        revertCheckbox(checkbox, previousConfirmed, childId);
         return;
       }
       endpoint = `/v1/checkins/${encodeURIComponent(
@@ -645,8 +370,8 @@ export function useCheckouts() {
     }
 
     setOverride(childId, nextConfirmed);
-    badgeCount.value = overdueCount.value;
-    refreshSheet();
+    sheet.updateCounts();
+    sheet.refresh();
     if (childId) confirming.add(childId);
 
     try {
@@ -658,139 +383,37 @@ export function useCheckouts() {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-      // The browser already moved the checkbox, but a second click while the
-      // first PATCH is in flight can leave it out of sync with the override.
-      checkbox.checked = Boolean(nextConfirmed);
-      refreshSheet();
+      sheet.refresh();
     } catch (error) {
       console.error('Error confirming checkout:', error);
-      checkbox.checked = Boolean(previousConfirmed);
+      // Reactivity restores the checkbox from the reverted override; this code
+      // no longer writes to the DOM directly.
       clearOverride(childId);
-      badgeCount.value = overdueCount.value;
-      refreshSheet();
+      sheet.updateCounts();
+      sheet.refresh();
     } finally {
       if (childId) confirming.delete(childId);
     }
   }
 
-  function lockBodyScroll() {
-    if (bodyScrollLock || !document.body) return;
-    bodyScrollLock = { scrollY: window.scrollY || 0 };
-    const style = document.body.style;
-    style.position = 'fixed';
-    style.top = `-${bodyScrollLock.scrollY}px`;
-    style.left = '0';
-    style.right = '0';
-    style.width = '100%';
-    style.overflow = 'hidden';
-  }
-
-  function unlockBodyScroll() {
-    if (!bodyScrollLock || !document.body) return;
-    const scrollY = bodyScrollLock.scrollY;
-    bodyScrollLock = null;
-    const style = document.body.style;
-    style.position = '';
-    style.top = '';
-    style.left = '';
-    style.right = '';
-    style.width = '';
-    style.overflow = '';
-    if (typeof window.scrollTo === 'function') {
-      try {
-        window.scrollTo(0, scrollY);
-      } catch {
-        // jsdom and some embedders do not implement scrollTo.
+  async function fetchLocationGroups() {
+    try {
+      const response = await fetch('/v1/location_groups', {
+        credentials: 'same-origin'
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
+      const data = await response.json();
+      let groups = [];
+      if (Array.isArray(data)) groups = data;
+      else if (Array.isArray(data.location_groups)) groups = data.location_groups;
+
+      locationGroups.value = groups;
+      groupsLoaded.value = true;
+    } catch (error) {
+      console.error('Error fetching location groups:', error);
     }
-  }
-
-  function syncSheetViewport({ lift = true } = {}) {
-    const sheet = sheetEl.value;
-    if (!sheet) return;
-    const viewport = window.visualViewport;
-    if (viewport && viewport.scale !== 1) return;
-    const viewportHeight =
-      (viewport && viewport.height) || window.innerHeight || 0;
-    if (viewportHeight <= 0) return;
-
-    sheet.style.maxHeight = `${Math.floor(viewportHeight * 0.8)}px`;
-    if (!lift) return;
-
-    const overlap =
-      document.documentElement.clientHeight -
-      (viewport ? viewport.offsetTop : 0) -
-      viewportHeight;
-    sheet.style.bottom = overlap > 0 ? `${Math.floor(overlap)}px` : '';
-  }
-
-  function lockSheetOpen() {
-    if (sheetOpen.value) return;
-    sheetReturnFocus = document.activeElement;
-    sheetRows.value = overdueChildren.value.slice();
-    sheetCount.value = overdueCount.value;
-    sheetOpen.value = true;
-    lockBodyScroll();
-  }
-
-  function closeSheet() {
-    if (!sheetOpen.value) return;
-    sheetOpen.value = false;
-    // Keep sheetRows through the slide-out; clearing them here emptied the
-    // drawer mid-animation. The next open replaces them with a fresh snapshot.
-    unlockBodyScroll();
-  }
-
-  function restoreSheetFocus() {
-    const returnFocus = sheetReturnFocus;
-    sheetReturnFocus = null;
-
-    if (isVisibleFocusTarget(returnFocus)) {
-      returnFocus.focus({ preventScroll: true });
-      return;
-    }
-
-    // Confirming the last overdue row hides the badge that opened the sheet;
-    // focus() on a display:none element is a no-op that drops focus to body.
-    for (const selector of SHEET_FOCUS_FALLBACKS) {
-      const fallback = document.querySelector(selector);
-      if (isVisibleFocusTarget(fallback)) {
-        fallback.focus({ preventScroll: true });
-        return;
-      }
-    }
-  }
-
-  function refreshSheet() {
-    if (!sheetOpen.value || pollFailed.value) return;
-
-    const live = overdueChildren.value;
-    const liveIds = new Set(live.map(getChildId));
-    const byId = childById.value;
-    const next = [];
-
-    sheetRows.value.forEach((row) => {
-      const id = getChildId(row);
-      if (!id) {
-        // A manual check-in without a public_id has no stable id. Keep the row
-        // while the payload still has children; a successful empty poll drops
-        // it with everything else.
-        if (children.value.length > 0) next.push(row);
-        return;
-      }
-      if (!liveIds.has(id) && !byId.has(id)) return;
-      const latest = byId.get(id);
-      if (latest) next.push(latest);
-    });
-
-    next.sort(
-      (a, b) =>
-        (b.checked_out_at_ms ?? 0) - (a.checked_out_at_ms ?? 0) ||
-        compareByCheckoutId(a, b)
-    );
-
-    sheetRows.value = next;
-    sheetCount.value = live.length;
   }
 
   function clampChildrenListScroll() {
@@ -809,63 +432,11 @@ export function useCheckouts() {
       }
     });
     expired.forEach((id) => overrides.delete(id));
-    if (!pollFailed.value) {
-      badgeCount.value = overdueCount.value;
-      // The sheet list is frozen while open, but its header still counts the
-      // live total so a child crossing five minutes updates without a poll.
-      if (sheetOpen.value) sheetCount.value = overdueCount.value;
-    }
+    sheet.updateCounts();
   }
 
   function onResize() {
     requestAnimationFrame(clampChildrenListScroll);
-    requestAnimationFrame(() => {
-      if (sheetOpen.value) syncSheetViewport();
-    });
-  }
-
-  function onVisualViewportResize() {
-    requestAnimationFrame(() => {
-      if (sheetOpen.value) syncSheetViewport();
-    });
-  }
-
-  function trapSheetFocus(event) {
-    const sheet = sheetEl.value;
-    if (!sheet) return;
-
-    const focusables = Array.from(
-      sheet.querySelectorAll(SHEET_FOCUSABLE_SELECTOR)
-    );
-    if (focusables.length === 0) {
-      event.preventDefault();
-      sheet.focus({ preventScroll: true });
-      return;
-    }
-
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
-    const inside = sheet.contains(active);
-
-    if (event.shiftKey) {
-      if (!inside || active === sheet || active === first) {
-        event.preventDefault();
-        last.focus();
-      }
-    } else if (!inside || active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  function onKeydown(event) {
-    if (!sheetOpen.value) return;
-    if (event.key === 'Escape') {
-      closeSheet();
-    } else if (event.key === 'Tab') {
-      trapSheetFocus(event);
-    }
   }
 
   function loadPreviewData(previewChildren) {
@@ -880,32 +451,12 @@ export function useCheckouts() {
     }));
     children.value = sortCheckouts(prepared);
     pollFailed.value = false;
-    badgeCount.value = overdueCount.value;
+    sheet.updateCounts();
     knownChildIds = new Set(
       children.value.map(getChildId).filter(Boolean)
     );
     lastFetchParams = urlSearch.value;
   }
-
-  watch(
-    badgeCount,
-    (count) => {
-      if (count > lastOverdueCount && count > 0) {
-        badgeJiggling.value = false;
-        nextTick(() => {
-          void badgeEl.value?.offsetWidth;
-          badgeJiggling.value = true;
-          if (jiggleTimer) clearTimeout(jiggleTimer);
-          jiggleTimer = setTimeout(() => {
-            badgeJiggling.value = false;
-          }, 1000);
-        });
-      } else if (count === 0) {
-        badgeJiggling.value = false;
-      }
-      lastOverdueCount = count;
-    }
-  );
 
   // The back/forward cache restores the pre-navigation DOM, including child
   // names and security codes, and response headers cannot reach it. Wipe every
@@ -917,12 +468,7 @@ export function useCheckouts() {
     clearFlash();
     checkoutsEtag = null;
     overrides.clear();
-    if (childrenList.value) childrenList.value.replaceChildren();
-    if (sheetOpen.value) closeSheet();
-    sheetRows.value = [];
-    sheetCount.value = 0;
-    badgeCount.value = 0;
-    badgeJiggling.value = false;
+    sheet.reset();
     pollFailed.value = false;
   }
 
@@ -941,25 +487,6 @@ export function useCheckouts() {
     fetchChildrenData();
   }
 
-  watch(
-    sheetOpen,
-    (open) => {
-      const sheet = sheetEl.value;
-      if (!sheet) return;
-
-      if (open) {
-        setPageHeaderInert(true);
-        syncSheetViewport();
-        sheet.focus({ preventScroll: true });
-      } else {
-        sheet.style.bottom = '';
-        setPageHeaderInert(false);
-        restoreSheetFocus();
-      }
-    },
-    { flush: 'post' }
-  );
-
   onMounted(() => {
     fetchLocationGroups();
     fetchChildrenData();
@@ -968,20 +495,13 @@ export function useCheckouts() {
 
     window.addEventListener('pagehide', onPagehide);
     window.addEventListener('pageshow', onPageshow);
-    document.addEventListener('keydown', onKeydown);
+    document.addEventListener('keydown', sheet.onKeydown);
     window.addEventListener('resize', onResize);
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener(
-        'resize',
-        onVisualViewportResize
-      );
-    }
 
     previewHandler = (event) => loadPreviewData(event.detail);
     window.addEventListener('checkouts-preview', previewHandler);
 
     callKebabMenuInitializer();
-    nextTick(() => syncSheetViewport({ lift: false }));
   });
 
   onBeforeUnmount(() => {
@@ -989,61 +509,46 @@ export function useCheckouts() {
     if (pollTimer) clearInterval(pollTimer);
     if (activeController) activeController.abort();
     if (flashTimer) clearTimeout(flashTimer);
-    if (jiggleTimer) clearTimeout(jiggleTimer);
     window.removeEventListener('pagehide', onPagehide);
     window.removeEventListener('pageshow', onPageshow);
-    document.removeEventListener('keydown', onKeydown);
+    document.removeEventListener('keydown', sheet.onKeydown);
     window.removeEventListener('resize', onResize);
     if (previewHandler) {
       window.removeEventListener('checkouts-preview', previewHandler);
       previewHandler = null;
     }
-    if (window.visualViewport) {
-      window.visualViewport.removeEventListener(
-        'resize',
-        onVisualViewportResize
-      );
-    }
-    setPageHeaderInert(false);
-    unlockBodyScroll();
   });
 
   return {
     childrenList,
-    badgeEl,
-    sheetEl,
     nowMs,
-    rawSearch,
-    hideConfirmed,
     pollFailed,
     initialLoading,
-    searchOpen,
-    selection,
-    allSelected,
-    selectAllText,
+    visibleChildren: search.visibleChildren,
+    emptyMessage: search.emptyMessage,
+    rawSearch: search.rawSearch,
+    hideConfirmed: search.hideConfirmed,
+    searchOpen: search.searchOpen,
     locationGroups,
     groupsLoaded,
-    visibleChildren,
-    overdueChildren,
-    overdueCount,
-    badgeHidden,
-    badgeText,
-    badgeAriaLabel,
-    badgeJiggling,
-    sheetOpen,
-    sheetRows,
-    sheetCountLabel,
-    emptyMessage,
-    setSearchQuery,
-    setHideConfirmed,
-    toggleSearch,
-    rowKey,
-    isGroupChecked,
-    isUnassignedChecked,
-    onGroupChange,
-    onSelectAll,
-    openSheet: lockSheetOpen,
-    closeSheet,
+    groupOptions: search.groupOptions,
+    unassignedChecked: search.unassignedChecked,
+    selectAllText: search.selectAllText,
+    setSearchQuery: search.setSearchQuery,
+    setHideConfirmed: search.setHideConfirmed,
+    toggleSearch: search.toggleSearch,
+    rowKey: search.rowKey,
+    onGroupChange: search.onGroupChange,
+    onSelectAll: search.onSelectAll,
+    badgeHidden: sheet.badgeHidden,
+    badgeText: sheet.badgeText,
+    badgeAriaLabel: sheet.badgeAriaLabel,
+    badgeJiggling: sheet.badgeJiggling,
+    sheetOpen: sheet.sheetOpen,
+    sheetRows: sheet.sheetRows,
+    sheetCountLabel: sheet.sheetCountLabel,
+    openSheet: sheet.openSheet,
+    closeSheet: sheet.closeSheet,
     isConfirmed,
     flashIds,
     confirmCheckedOut
