@@ -12,14 +12,29 @@ linters:
     - errorlint
     - gosec
     - misspell
+    - nolintlint
     - rowserrcheck
     - sqlclosecheck
 
   settings:
     dupl:
-      # The old per-handler content-type blocks were ~50 lines each; this
-      # catches that size of copy-paste without flagging short lookalikes.
+      # Long-block copy-paste. The semantic content-type rule is enforced by
+      # TestContentTypeValidationIsCentralized, not by this threshold.
       threshold: 150
+
+    errcheck:
+      # Type-scoped so a new write-close or gzip-close error is still reported.
+      exclude-functions:
+        - (*database/sql.DB).Close
+        - (*database/sql.Rows).Close
+        - (*database/sql.Tx).Rollback
+        - (io.ReadCloser).Close
+        - (io/fs.File).Close
+
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
 
   exclusions:
     rules:
@@ -28,15 +43,16 @@ linters:
       - linters: [bodyclose, dupl]
         path: _test\.go
 
+      # Test close errors are fixture cleanup, not product behaviour.
+      - linters: [errcheck]
+        path: _test\.go
+
       # Test fixtures and the two build/dev tools take operator paths and
-      # write fixture files; gosec's path, permission, and XSS rules are noise
-      # there. Production code is still checked.
+      # write fixture files; only gosec's path, permission, randomness, and
+      # XSS rules are noise there. Other gosec rules stay active in tests.
       - linters: [gosec]
         path: _test\.go
+        text: 'G(104|115|301|304|306|404|705):'
       - linters: [gosec]
         path: ^cmd/(assets|randomdata)/
-
-      # Closing a database handle, rows, or a response body is not actionable
-      # in these paths. sqlclosecheck and rowserrcheck cover real leaks.
-      - linters: [errcheck]
-        text: 'Error return value of `.*\.(Close|Rollback)` is not checked'
+        text: 'G(304|306|404|703):'

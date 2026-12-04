@@ -18,7 +18,7 @@ func Test_defaultClient_GetCheckoutsForEvent_Fake(t *testing.T) {
 	checkedOutAt := time.Now().UTC().Add(-1 * time.Minute).Round(time.Second)
 	var requestCount atomic.Int64
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
+	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 
@@ -58,7 +58,7 @@ func Test_defaultClient_GetCheckoutsForEvent_paginatesBeyondLegacyTenPageCap(t *
 	checkedOutAt := time.Now().UTC().Add(-5 * time.Minute).Round(time.Second)
 	var requestCount atomic.Int64
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
+	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		page := 1
 		if raw := r.URL.Query().Get("page"); raw != "" {
@@ -102,7 +102,7 @@ func Test_defaultClient_GetCheckoutsForEvent_paginatesBeyondLegacyTenPageCap(t *
 func Test_defaultClient_GetCheckoutsForEvent_nonTerminatingPagination_returnsError(t *testing.T) {
 	checkedOutAt := time.Now().UTC().Add(-5 * time.Minute).Round(time.Second)
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
+	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/vnd.api+json")
 		w.WriteHeader(http.StatusOK)
@@ -128,8 +128,7 @@ func Test_defaultClient_GetCheckoutsForEvent_nonTerminatingPagination_returnsErr
 func Test_defaultClient_GetEventByID(t *testing.T) {
 	var requestCount atomic.Int64
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 
 		w.Header().Set("Content-Type", "application/vnd.api+json")
@@ -167,7 +166,7 @@ func Test_defaultClient_GetEventByID_EmptyID(t *testing.T) {
 func Test_defaultClient_GetEvents_EmptyNext(t *testing.T) {
 	var requestCount atomic.Int64
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
+	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 
@@ -198,7 +197,7 @@ func Test_defaultClient_GetEvents_EmptyNext(t *testing.T) {
 func Test_defaultClient_GetEventsFromNextURL(t *testing.T) {
 	var requestCount atomic.Int64
 
-	var server *httptest.Server //nolint:staticcheck // the handler closes over server.URL
+	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 

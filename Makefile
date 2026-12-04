@@ -83,6 +83,7 @@ checkout-fetcher: build
 #   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 lint:
 	golangci-lint run
+	golangci-lint run --build-tags dev
 
 .PHONY: test
 # Both tag sets are run. The dev-tagged packages hold every test for the

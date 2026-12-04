@@ -216,11 +216,7 @@ func StartServer(ctx context.Context, port int, dbFilepath string) error {
 	// delivery disables the default kill behavior, so Ctrl-C would hang a
 	// server that never watches ctx. Shutting down Fiber lets Listen return.
 	// The stop channel keeps this goroutine from leaking when the caller
-	// never cancels (e.g. context.Background() in a test).
-	if ctx == nil {
-		//nolint:contextcheck // tests pass nil; a real caller inherits the signal context.
-		ctx = context.Background()
-	}
+	// never cancels (e.g. context.Background()).
 	stopCh := make(chan struct{})
 	defer close(stopCh)
 	// shutdownInitiated records that WE called Shutdown in response to ctx.

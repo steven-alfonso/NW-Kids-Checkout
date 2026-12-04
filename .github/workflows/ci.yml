@@ -85,6 +85,12 @@ jobs:
           version: v2.15.0
           args: --timeout=5m
 
+      - name: golangci-lint (dev tag)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          args: --timeout=5m --build-tags dev
+
       - name: Test
         run: go test ./...
 
