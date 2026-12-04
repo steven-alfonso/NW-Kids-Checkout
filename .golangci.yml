@@ -10,6 +10,7 @@ linters:
     - contextcheck
     - dupl
     - errorlint
+    - gosec
     - misspell
     - rowserrcheck
     - sqlclosecheck
@@ -26,6 +27,14 @@ linters:
       # test process; closure and duplicate checks belong on product code.
       - linters: [bodyclose, dupl]
         path: _test\.go
+
+      # Test fixtures and the two build/dev tools take operator paths and
+      # write fixture files; gosec's path, permission, and XSS rules are noise
+      # there. Production code is still checked.
+      - linters: [gosec]
+        path: _test\.go
+      - linters: [gosec]
+        path: ^cmd/(assets|randomdata)/
 
       # Closing a database handle, rows, or a response body is not actionable
       # in these paths. sqlclosecheck and rowserrcheck cover real leaks.
