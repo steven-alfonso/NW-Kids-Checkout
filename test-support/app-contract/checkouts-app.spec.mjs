@@ -266,6 +266,14 @@ test('keeps the collapsed search panel out of the tab order', async ({
   await expect(controls).not.toHaveAttribute('inert', '');
   await expect(controls).toHaveAttribute('aria-hidden', 'false');
   await expect(page.locator('#search-input')).toBeFocused();
+
+  // Programmatic collapse while the input is focused: focus must land on the
+  // toggle, not <body>, before the panel becomes inert.
+  await page.evaluate(() =>
+    document.getElementById('search-toggle-button').click()
+  );
+  await expect(controls).toHaveAttribute('inert', '');
+  await expect(page.locator('#search-toggle-button')).toBeFocused();
 });
 
 test('traps Tab inside the open overdue sheet and inerts the board', async ({

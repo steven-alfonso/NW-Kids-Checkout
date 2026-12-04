@@ -12,6 +12,22 @@ export function getChildId(child) {
     return '';
 }
 
+// Keyed {#each} needs identity for every row, including a manual check-in
+// without a public_id. Use stable fields instead of the array index so a
+// prepended row does not re-key the anonymous rows below it.
+export function getChildKey(child) {
+    const id = getChildId(child);
+    if (id) return id;
+    return [
+        'anonymous',
+        child?.source || '',
+        child?.checked_out_at_ms ?? child?.checked_out_at ?? '',
+        child?.first_name || '',
+        child?.last_name || '',
+        child?.security_code || ''
+    ].join(':');
+}
+
 // Total ordering for checkouts: recency first, stable child id as tiebreaker.
 // Ties are common (second-precision timestamps), so without the tiebreaker the
 // order follows whatever row order the API happened to return.

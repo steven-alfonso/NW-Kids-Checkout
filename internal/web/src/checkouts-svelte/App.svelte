@@ -1,10 +1,10 @@
 <script>
     import { onMount, tick } from 'svelte';
     import ChildCard from './components/ChildCard.svelte';
-    import OverdueCard from './components/OverdueCard.svelte';
+    import OverdueSheet from './components/OverdueSheet.svelte';
     import { searchPanel } from './actions/search-panel.js';
     import { normalizeCheckoutsResponse } from './lib/api.js';
-    import { compareByCheckoutId, getChildId } from './lib/identity.js';
+    import { compareByCheckoutId, getChildId, getChildKey } from './lib/identity.js';
     import { getLocationGroupColor } from './lib/groups.js';
     import { readSelection, selectionHasFilter, allGroupsSelected } from './lib/selection.js';
     import {
@@ -27,6 +27,7 @@
     const API_URL = '';
     const DEBUG = new URLSearchParams(window.location.search).has('debug');
     const FLASH_RESET_DELAY_MS = 4000;
+    const FETCH_TIMEOUT_MS = 15000;
 
     // These collections are always replaced wholesale (poll payload, override
     // update, flash batch) and nothing mutates an entry in place, so raw state
@@ -49,8 +50,12 @@
     let badgeJiggle = $state(false);
 
     let childrenListEl;
-    let sheetEl;
-    let backdropEl;
+
+    // The sheet is a presentational component; resolve its contract ids here
+    // so focus and viewport code does not depend on component refs.
+    const sheetElement = () => document.getElementById('overdue-sheet');
+    const backdropElement = () =>
+        document.getElementById('overdue-sheet-backdrop');
 
     const confirmingIds = new Set();
     let knownChildIds = new Set();
@@ -272,6 +277,11 @@
         }
         const controller = new AbortController();
         fetchController = controller;
+        // A stalled request must not wedge the poll loop forever.
+        const timeoutId = setTimeout(
+            () => controller.abort(),
+            FETCH_TIMEOUT_MS
+        );
         const seq = ++requestSeq;
 
         const params = new URLSearchParams(window.location.search);
@@ -353,6 +363,7 @@
             loaded = true;
             // The open drawer deliberately keeps its rows on a failed poll.
         } finally {
+            clearTimeout(timeoutId);
             if (fetchController === controller) fetchController = null;
         }
     }
@@ -479,6 +490,16 @@
     }
 
     async function toggleSearch() {
+        if (
+            searchOpen &&
+            document.getElementById('search-controls')?.contains(document.activeElement)
+        ) {
+            // The collapsed panel becomes inert; move focus out first or the
+            // browser drops it to <body>.
+            document
+                .getElementById('search-toggle-button')
+                ?.focus({ preventScroll: true });
+        }
         searchOpen = !searchOpen;
         if (searchOpen) {
             await tick();
@@ -519,20 +540,20 @@
     }
 
     function syncSheetViewport({ lift = true } = {}) {
-        if (!sheetEl) return;
+        if (!sheetElement()) return;
         const viewport = window.visualViewport;
         if (viewport && viewport.scale !== 1) return;
         const viewportHeight = (viewport && viewport.height) || window.innerHeight || 0;
         if (viewportHeight <= 0) return;
 
-        sheetEl.style.maxHeight = `${Math.floor(viewportHeight * 0.8)}px`;
+        sheetElement().style.maxHeight = `${Math.floor(viewportHeight * 0.8)}px`;
         if (!lift) return;
 
         const overlap =
             document.documentElement.clientHeight -
             (viewport ? viewport.offsetTop : 0) -
             viewportHeight;
-        sheetEl.style.bottom = overlap > 0 ? `${Math.floor(overlap)}px` : '';
+        sheetElement().style.bottom = overlap > 0 ? `${Math.floor(overlap)}px` : '';
     }
 
     function clampChildrenListScroll() {
@@ -546,9 +567,11 @@
         }
     }
 
-    async function openSheet() {
-        if (!sheetEl || !backdropEl) return;
-        returnFocus = document.activeElement;
+    async function openSheet(event) {
+        if (!sheetElement() || !backdropElement()) return;
+        // Safari/iOS do not focus a button on a pointer tap, so activeElement
+        // can still be <body>; the clicked element is the reliable trigger.
+        returnFocus = event?.currentTarget || document.activeElement;
         sheetSnapshotIds = new Set(liveOverdue.map(getChildId).filter(Boolean));
         sheetItems = [...liveOverdue];
         sheetCount = liveOverdue.length;
@@ -556,7 +579,7 @@
         syncSheetViewport();
         lockBodyScroll();
         await tick();
-        sheetEl.focus({ preventScroll: true });
+        sheetElement().focus({ preventScroll: true });
     }
 
     function isVisibleFocusTarget(element) {
@@ -574,7 +597,7 @@
         if (!sheetOpen) return;
         sheetOpen = false;
         sheetSnapshotIds = new Set();
-        if (sheetEl) sheetEl.style.bottom = '';
+        if (sheetElement()) sheetElement().style.bottom = '';
         unlockBodyScroll();
         const target = returnFocus;
         returnFocus = null;
@@ -589,10 +612,25 @@
     }
 
     function getSheetFocusable() {
-        if (!sheetEl) return [];
-        return Array.from(sheetEl.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+        if (!sheetElement()) return [];
+        return Array.from(sheetElement().querySelectorAll(FOCUSABLE_SELECTOR)).filter(
             (element) => !element.hidden && element.getClientRects().length > 0
         );
+    }
+
+    function onResize() {
+        requestAnimationFrame(clampChildrenListScroll);
+        requestAnimationFrame(() => {
+            if (sheetOpen) syncSheetViewport();
+        });
+    }
+
+    // Tab wrapping alone does not cover programmatic focus or AT virtual-cursor
+    // moves; pull focus back if it lands behind the open dialog.
+    function onFocusIn(event) {
+        if (!sheetOpen || !sheetElement()) return;
+        if (sheetElement().contains(event.target)) return;
+        sheetElement().focus({ preventScroll: true });
     }
 
     function onKeydown(event) {
@@ -607,7 +645,7 @@
         const focusable = getSheetFocusable();
         if (focusable.length === 0) {
             event.preventDefault();
-            sheetEl?.focus({ preventScroll: true });
+            sheetElement()?.focus({ preventScroll: true });
             return;
         }
 
@@ -615,7 +653,7 @@
         const last = focusable[focusable.length - 1];
         const active = document.activeElement;
 
-        if (!sheetEl.contains(active) || active === sheetEl) {
+        if (!sheetElement().contains(active) || active === sheetElement()) {
             event.preventDefault();
             (event.shiftKey ? last : first).focus({ preventScroll: true });
             return;
@@ -733,16 +771,6 @@
             updateSheetCount();
         }, 1000);
 
-        const onResize = () => {
-            requestAnimationFrame(clampChildrenListScroll);
-            requestAnimationFrame(() => {
-                if (sheetOpen) syncSheetViewport();
-            });
-        };
-        window.addEventListener('resize', onResize);
-        window.addEventListener('pagehide', onPagehide);
-        window.addEventListener('pageshow', onPageshow);
-
         const visualViewport = window.visualViewport;
         const onVisualViewportResize = () => {
             requestAnimationFrame(() => {
@@ -752,6 +780,7 @@
         visualViewport?.addEventListener('resize', onVisualViewportResize);
 
         document.addEventListener('keydown', onKeydown);
+        document.addEventListener('focusin', onFocusIn);
 
         const onPreview = (event) => loadPreviewData(event.detail);
         window.addEventListener('checkouts-preview', onPreview);
@@ -771,17 +800,21 @@
         return () => {
             clearInterval(pollTimer);
             clearInterval(clockTimer);
-            window.removeEventListener('resize', onResize);
-            window.removeEventListener('pagehide', onPagehide);
-            window.removeEventListener('pageshow', onPageshow);
             visualViewport?.removeEventListener('resize', onVisualViewportResize);
             document.removeEventListener('keydown', onKeydown);
+            document.removeEventListener('focusin', onFocusIn);
             window.removeEventListener('checkouts-preview', onPreview);
             if (fetchController) fetchController.abort();
             if (flashTimeoutId) clearTimeout(flashTimeoutId);
         };
     });
 </script>
+
+<svelte:window
+    onresize={onResize}
+    onpagehide={onPagehide}
+    onpageshow={onPageshow}
+/>
 
 <!-- Background images -->
 <div class="fixed inset-0 z-0 overflow-hidden pointer-events-none">
@@ -1007,7 +1040,7 @@
         {:else if visibleChildren.length === 0}
             <div class="text-center py-12 text-3xl text-slate-500">{emptyMessage}</div>
         {:else}
-            {#each visibleChildren as child, index (getChildId(child) || `anonymous-${index}`)}
+            {#each visibleChildren as child (getChildKey(child))}
                 <ChildCard
                     {child}
                     {nowMs}
@@ -1036,75 +1069,13 @@
     {overdueCount > 0 ? `${overdueCount} overdue. Tap to view` : 'overdue'}
 </button>
 
-<!-- Overdue bottom sheet -->
-<div
-    bind:this={backdropEl}
-    id="overdue-sheet-backdrop"
-    class="fixed inset-0 bg-black/40 z-40 cursor-pointer touch-manipulation"
-    class:hidden={!sheetOpen}
-    aria-hidden="true"
-    onclick={closeSheet}
-></div>
-<div
-    bind:this={sheetEl}
-    id="overdue-sheet"
-    class="fixed inset-x-0 bottom-0 z-40 bg-slate-50 rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col"
-    class:translate-y-full={!sheetOpen}
-    aria-hidden={sheetOpen ? 'false' : 'true'}
-    aria-modal={sheetOpen ? 'true' : undefined}
-    role="dialog"
-    aria-label="Overdue checkouts"
-    tabindex="-1"
-    inert={sheetOpen ? undefined : true}
->
-    <div class="flex items-center justify-between gap-2 px-4 pt-3 pb-2 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-            <span class="h-2 w-2 rounded-full bg-red-500 shrink-0"></span>
-            <h2 id="overdue-sheet-title" class="text-sm font-bold text-slate-800 truncate">
-                Overdue &gt;5 min
-            </h2>
-            <span
-                id="overdue-sheet-count"
-                class="text-xs font-semibold bg-red-100 text-red-700 px-2 py-0.5 rounded-full shrink-0"
-            >
-                {sheetCount > 0 ? `${sheetCount} overdue` : 'No overdue'}
-            </span>
-        </div>
-        <button
-            id="overdue-sheet-close"
-            type="button"
-            aria-label="Close overdue list"
-            class="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-700 cursor-pointer touch-manipulation"
-            onclick={closeSheet}
-        >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                class="h-5 w-5"
-            >
-                <path
-                    d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-                />
-            </svg>
-        </button>
-    </div>
-    <div class="px-2 pb-2">
-        <div class="h-1 w-10 mx-auto rounded-full bg-slate-300"></div>
-    </div>
-    <div id="overdue-sheet-list" class="flex-1 overflow-y-auto px-4 pb-4 space-y-3">
-        {#if sheetItems.length === 0}
-            <div class="text-center py-6 text-sm text-slate-500">No overdue checkouts</div>
-        {:else}
-            {#each sheetItems as child, index (getChildId(child) || `anonymous-${index}`)}
-                <OverdueCard
-                    {child}
-                    {nowMs}
-                    {locationGroups}
-                    confirmed={isChildConfirmed(child)}
-                    onRequestConfirm={requestConfirm}
-                />
-            {/each}
-        {/if}
-    </div>
-</div>
+<OverdueSheet
+    open={sheetOpen}
+    items={sheetItems}
+    count={sheetCount}
+    {nowMs}
+    {locationGroups}
+    {isChildConfirmed}
+    onRequestConfirm={requestConfirm}
+    onClose={closeSheet}
+/>

@@ -3,16 +3,6 @@
 
     let { child, confirmed, variant = 'main', onRequestConfirm } = $props();
 
-    // `local` is the checkbox's own state. It is seeded from the parent's
-    // effective confirmation and re-seeded whenever that changes (a poll, an
-    // override expiring, or a failed PATCH). Binding it keeps Svelte's DOM
-    // bookkeeping honest when the browser toggles the input natively.
-    // svelte-ignore state_referenced_locally
-    let local = $state(confirmed);
-    $effect(() => {
-        local = confirmed;
-    });
-
     const childId = $derived(getChildId(child));
     const name = $derived(
         `${child.first_name || ''} ${child.last_name || ''}`.trim()
@@ -21,9 +11,13 @@
         variant === 'overdue' ? 'h-9 w-9 block' : 'h-10 w-10 block'
     );
 
-    function handleChange() {
-        const accepted = onRequestConfirm(child, local);
-        if (!accepted) local = confirmed;
+    function handleChange(event) {
+        const input = event.currentTarget;
+        if (!onRequestConfirm(child, input.checked)) {
+            // The parent rejected the change (missing id/source); put the
+            // controlled checkbox back without keeping a second state copy.
+            input.checked = confirmed;
+        }
     }
 </script>
 
@@ -40,7 +34,7 @@
         data-planning-center-id={child.planning_center_id || ''}
         data-public-id={child.public_id || ''}
         data-source={child.source || ''}
-        bind:checked={local}
+        checked={confirmed}
         onchange={handleChange}
     />
     <img

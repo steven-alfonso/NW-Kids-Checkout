@@ -199,6 +199,18 @@
 
     <script src="/static/js/kebab-menu.js?v=dev"></script>
     <script src="/static/dist/svelte/checkouts.js?v=dev"></script>
+    <script>
+        // A missing/failed bundle leaves the loading placeholder forever. Give
+        // init a few seconds, then replace it with a message a kiosk user can
+        // act on.
+        window.setTimeout(function () {
+            if (window.__checkoutsMounted) return;
+            var loading = document.getElementById('checkouts-loading');
+            if (!loading) return;
+            loading.className = 'text-center text-red-500 py-8';
+            loading.textContent = 'Unable to load checkouts. Reload the page.';
+        }, 8000);
+    </script>
 </body>
 
 </html>

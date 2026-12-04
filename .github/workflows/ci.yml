@@ -121,11 +121,11 @@ jobs:
 
       # Neither Dockerfile installs Node, so the frontend suite is the only
       # thing pinning a Node version. jsdom 30 and the current Vite/Svelte
-      # toolchain set the floor (Node 22.22.2 / 24.15); 22 is the current LTS
-      # line and satisfies it.
+      # toolchain set the floor (Node 22.22.2 / 24.15), so CI pins that floor
+      # instead of whichever 22.x happens to be current.
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.22.2"
           cache: npm
 
       # package-lock.json is committed, so npm ci installs the exact tree the
@@ -185,7 +185,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.22.2"
           cache: npm
 
       - name: Install dependencies
