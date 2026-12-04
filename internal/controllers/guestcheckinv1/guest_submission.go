@@ -204,7 +204,7 @@ func validateCreateSubmissionPayload(p createSubmissionPayload) error {
 		return errors.New("parent state must be a 2-letter code")
 	}
 	for _, r := range trimmedState {
-		if !((r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
+		if (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') {
 			return errors.New("parent state must be a 2-letter code")
 		}
 	}

@@ -90,6 +90,9 @@ func (r *sqliteRepo) GetCheckWindowsForEvent(ctx context.Context, eventID int64)
 		}
 		windows = append(windows, w)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating event_check_windows: %w", err)
+	}
 
 	return windows, nil
 }
@@ -125,6 +128,9 @@ func (r *sqliteRepo) ListCheckWindows(ctx context.Context, filter Filter) ([]Eve
 			return nil, fmt.Errorf("scanning event_check_window: %w", err)
 		}
 		windows = append(windows, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating event_check_windows: %w", err)
 	}
 
 	return windows, nil

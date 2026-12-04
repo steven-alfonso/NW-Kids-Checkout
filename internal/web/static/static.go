@@ -81,7 +81,7 @@ func ReadDevAsset(filename string) ([]byte, error) {
 	if filename == "" || strings.Contains(filename, "..") || strings.ContainsAny(filename, `/\`) {
 		return nil, os.ErrNotExist
 	}
-	return os.ReadFile(filepath.Join(DevAssetsDir, filename))
+	return os.ReadFile(filepath.Join(DevAssetsDir, filename)) //nolint:gosec // filename is validated above: no separators, no "..".
 }
 
 type filteredFS struct {

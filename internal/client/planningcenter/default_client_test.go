@@ -128,8 +128,7 @@ func Test_defaultClient_GetCheckoutsForEvent_nonTerminatingPagination_returnsErr
 func Test_defaultClient_GetEventByID(t *testing.T) {
 	var requestCount atomic.Int64
 
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 
 		w.Header().Set("Content-Type", "application/vnd.api+json")

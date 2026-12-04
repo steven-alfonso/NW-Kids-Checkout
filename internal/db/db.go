@@ -124,7 +124,7 @@ func ensureParentDir(dsn string) error {
 	if dir == "" || dir == "." {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create database directory %s: %w", dir, err)
 	}
 	return nil

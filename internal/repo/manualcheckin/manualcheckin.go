@@ -163,6 +163,9 @@ func (s *sqliteRepo) ListManualCheckins(ctx context.Context, filter Filter) ([]M
 
 		manualCheckins = append(manualCheckins, manualCheckin)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating manual checkins: %w", err)
+	}
 
 	return manualCheckins, nil
 }

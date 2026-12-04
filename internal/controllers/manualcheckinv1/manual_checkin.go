@@ -2,6 +2,7 @@ package manualcheckinv1
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -156,32 +157,11 @@ func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 	if err := decoder.Decode(&payload); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-
 	if payload.CheckedOut == nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-	checkedOut := *payload.CheckedOut
 
-	manualCheckins, err := controller.manualRepo.ListManualCheckins(c.Context(), manualcheckin.Filter{
-		PublicID: publicID,
-		Limit:    1,
-	})
-	if err != nil {
-		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
-	}
-	if len(manualCheckins) == 0 {
-		return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
-	}
-
-	updated, err := controller.manualRepo.SetManualCheckedOutAt(c.Context(), manualCheckins[0].ID, checkedOut)
-	if err != nil {
-		if errors.Is(err, repo.ErrNotFound) {
-			return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
-		}
-		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
-	}
-
-	return c.JSON(repoManualCheckinToOutput(updated))
+	return controller.patchManualCheckin(c, publicID, *payload.CheckedOut, controller.manualRepo.SetManualCheckedOutAt)
 }
 
 func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error {
@@ -199,12 +179,22 @@ func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error
 	if err := decoder.Decode(&payload); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-
 	if payload.Confirmed == nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-	confirmed := *payload.Confirmed
 
+	return controller.patchManualCheckin(c, publicID, *payload.Confirmed, controller.manualRepo.SetManualCheckedOutConfirmedAt)
+}
+
+// patchManualCheckin owns the lookup, not-found mapping, setter call, and
+// response both PATCH handlers share. The payload field and setter stay in the
+// handlers because they are the only parts that differ.
+func (controller *Controller) patchManualCheckin(
+	c *fiber.Ctx,
+	publicID string,
+	value bool,
+	set func(context.Context, int64, bool) (manualcheckin.ManualCheckin, error),
+) error {
 	manualCheckins, err := controller.manualRepo.ListManualCheckins(c.Context(), manualcheckin.Filter{
 		PublicID: publicID,
 		Limit:    1,
@@ -216,7 +206,7 @@ func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error
 		return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
 	}
 
-	updated, err := controller.manualRepo.SetManualCheckedOutConfirmedAt(c.Context(), manualCheckins[0].ID, confirmed)
+	updated, err := set(c.Context(), manualCheckins[0].ID, value)
 	if err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
 			return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
