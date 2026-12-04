@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/url"
 	"os"
 	"sort"
@@ -68,7 +67,7 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/checkouts", authRequired, controller.Checkouts)
-	app.Patch("/v1/checkins/:planning_center_id/checked_out_confirmed", authRequired, controller.PatchCheckedOutConfirmed)
+	app.Patch("/v1/checkins/:planning_center_id/checked_out_confirmed", authRequired, middleware.RequireJSON(), controller.PatchCheckedOutConfirmed)
 }
 
 func (controller *Controller) Checkouts(c *fiber.Ctx) error {
@@ -205,15 +204,6 @@ func (controller *Controller) PatchCheckedOutConfirmed(c *fiber.Ctx) error {
 	planningCenterID := c.Params("planning_center_id")
 	if planningCenterID == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "planning_center_id is required")
-	}
-
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
 	}
 
 	type confirmedPayload struct {

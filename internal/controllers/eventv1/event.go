@@ -49,13 +49,13 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	adminGroup := app.Group("/v1/admin/events")
 	adminGroup.Use(middleware.AuthRequired(controller.sessionStore, "admin"))
 	adminGroup.Get("/lookup", controller.GetEventByPlanningCenterID)
-	adminGroup.Post("", controller.PostCreateEvent)
-	adminGroup.Patch("/:id", controller.PatchUpdateEvent)
+	adminGroup.Post("", middleware.RequireJSON(), controller.PostCreateEvent)
+	adminGroup.Patch("/:id", middleware.RequireJSON(), controller.PatchUpdateEvent)
 	adminGroup.Delete("/:id", controller.DeleteEvent)
 
 	adminGroup.Get("/:eventId/check-windows", controller.GetEventCheckWindows)
-	adminGroup.Post("/:eventId/check-windows", controller.PostCreateCheckWindow)
-	adminGroup.Put("/:eventId/check-windows/:windowId", controller.PutUpdateCheckWindow)
+	adminGroup.Post("/:eventId/check-windows", middleware.RequireJSON(), controller.PostCreateCheckWindow)
+	adminGroup.Put("/:eventId/check-windows/:windowId", middleware.RequireJSON(), controller.PutUpdateCheckWindow)
 	adminGroup.Delete("/:eventId/check-windows/:windowId", controller.DeleteCheckWindow)
 }
 

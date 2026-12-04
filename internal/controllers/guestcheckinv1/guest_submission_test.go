@@ -417,6 +417,7 @@ func TestController_CreateCheckinsFromEntered(t *testing.T) {
 	require.NoError(t, repo.UpdateSubmissionStatus(t.Context(), sub.PublicID, guestsubmission.StatusEntered, time.Now().UTC()))
 
 	req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/checkins/guest-submissions/%s/checkins", sub.PublicID), nil)
+	req.Header.Set("Content-Type", "application/json")
 	resp, _ := app.Test(req)
 	require.Equal(t, fiber.StatusOK, resp.StatusCode)
 
@@ -450,6 +451,7 @@ func TestController_CreateCheckinsAlreadyExist(t *testing.T) {
 	require.NoError(t, repo.CreateManualCheckins(t.Context(), sub.PublicID))
 
 	req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/checkins/guest-submissions/%s/checkins", sub.PublicID), nil)
+	req.Header.Set("Content-Type", "application/json")
 	resp, _ := app.Test(req)
 	require.Equal(t, fiber.StatusOK, resp.StatusCode)
 
@@ -463,6 +465,7 @@ func TestController_CreateCheckinsNotFound(t *testing.T) {
 	wipeSubmissionTables(t, testDB)
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/checkins/guest-submissions/does-not-exist/checkins", nil)
+	req.Header.Set("Content-Type", "application/json")
 	resp, _ := app.Test(req)
 	require.Equal(t, fiber.StatusNotFound, resp.StatusCode)
 }
@@ -585,6 +588,8 @@ func TestController_RequiresAuth(t *testing.T) {
 
 	t.Run("unauthenticated POST checkins redirects to login", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/checkins/guest-submissions/%s/checkins", sub.PublicID), nil)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/json")
 		resp, _ := app.Test(req)
 		require.Equal(t, fiber.StatusUnauthorized, resp.StatusCode)
 	})
@@ -677,6 +682,8 @@ func TestController_AdminRoutesRequireAdminRole(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, repo.UpdateSubmissionStatus(t.Context(), sub.PublicID, guestsubmission.StatusEntered, time.Now().UTC()))
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/checkins/guest-submissions/%s/checkins", sub.PublicID), nil)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/json")
 		resp, _ := app.Test(req)
 		require.Equal(t, fiber.StatusOK, resp.StatusCode)
 	})

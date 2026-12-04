@@ -32,8 +32,8 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	locationGroup.Use(middleware.AuthRequired(controller.sessionStore, ""))
 
 	locationGroup.Get("", controller.GetListLocations)
-	locationGroup.Post("", middleware.AuthRequired(controller.sessionStore, "admin"), controller.PostCreateLocation)
-	locationGroup.Patch("/:id", middleware.AuthRequired(controller.sessionStore, "admin"), controller.PatchUpdateLocation)
+	locationGroup.Post("", middleware.AuthRequired(controller.sessionStore, "admin"), middleware.RequireJSON(), controller.PostCreateLocation)
+	locationGroup.Patch("/:id", middleware.AuthRequired(controller.sessionStore, "admin"), middleware.RequireJSON(), controller.PatchUpdateLocation)
 }
 
 func (controller *Controller) GetListLocations(c *fiber.Ctx) error {

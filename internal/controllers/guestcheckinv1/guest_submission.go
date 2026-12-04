@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"mime"
 	"regexp"
 	"strconv"
 	"strings"
@@ -43,7 +42,7 @@ func noStoreCache(c *fiber.Ctx) error {
 
 func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	// Kiosk form page and submission creation are fully public for unauthenticated families.
-	app.Post("/v1/checkins/guest-submissions", noStoreCache, controller.CreateSubmission)
+	app.Post("/v1/checkins/guest-submissions", middleware.RequireJSON(), noStoreCache, controller.CreateSubmission)
 	app.Get("/guest-checkin", noStoreCache, controller.KioskPage)
 
 	// All other guest submission endpoints require authentication.
@@ -53,8 +52,8 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	adminRequired := middleware.AuthRequired(controller.sessionStore, "admin")
 
 	app.Get("/v1/checkins/guest-submissions", authRequired, noStoreCache, controller.ListSubmissions)
-	app.Patch("/v1/checkins/guest-submissions/:public_id/status", authRequired, noStoreCache, controller.PatchSubmissionStatus)
-	app.Post("/v1/checkins/guest-submissions/:public_id/checkins", authRequired, noStoreCache, controller.CreateSubmissionCheckins)
+	app.Patch("/v1/checkins/guest-submissions/:public_id/status", authRequired, middleware.RequireJSON(), noStoreCache, controller.PatchSubmissionStatus)
+	app.Post("/v1/checkins/guest-submissions/:public_id/checkins", authRequired, middleware.RequireJSON(), noStoreCache, controller.CreateSubmissionCheckins)
 
 	app.Get("/v1/admin/guest-submissions", adminRequired, noStoreCache, controller.AdminListSubmissions)
 	app.Get("/admin/guest-entries", adminRequired, controller.AdminPage)
@@ -269,15 +268,6 @@ func validateCreateSubmissionPayload(p createSubmissionPayload) error {
 }
 
 func (controller *Controller) CreateSubmission(c *fiber.Ctx) error {
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-
 	var payload createSubmissionPayload
 	if err := json.Unmarshal(c.Body(), &payload); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
@@ -381,15 +371,6 @@ func (controller *Controller) PatchSubmissionStatus(c *fiber.Ctx) error {
 	publicID := c.Params("public_id")
 	if publicID == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "public_id is required")
-	}
-
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
 	}
 
 	type statusPayload struct {
