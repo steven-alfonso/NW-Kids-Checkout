@@ -21,6 +21,3 @@ tmp/*
 test-results/
 test-results-app/
 playwright-report/
-
-# Raw ablation output (patches, transcripts, probe binary). RESULTS.md is kept.
-test-support/agent-eval/results/
