@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"os"
 	"sort"
 	"strconv"
@@ -67,9 +66,9 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/manual-checkins", authRequired, controller.GetManualCheckins)
-	app.Post("/v1/checkins/manual-checkins", authRequired, controller.PostManualCheckin)
-	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out", authRequired, controller.PatchManualCheckedOut)
-	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out_confirmed", authRequired, controller.PatchManualCheckedOutConfirmed)
+	app.Post("/v1/checkins/manual-checkins", authRequired, middleware.RequireJSON(), controller.PostManualCheckin)
+	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out", authRequired, middleware.RequireJSON(), controller.PatchManualCheckedOut)
+	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out_confirmed", authRequired, middleware.RequireJSON(), controller.PatchManualCheckedOutConfirmed)
 
 	app.Get("/manual-checkins", authRequired, controller.ManualCheckinsPage)
 }
@@ -148,15 +147,6 @@ func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "public_id is required")
 	}
 
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-
 	type checkedOutPayload struct {
 		CheckedOut *bool `json:"checked_out"`
 	}
@@ -198,15 +188,6 @@ func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error
 	publicID := c.Params("public_id")
 	if publicID == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "public_id is required")
-	}
-
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
 	}
 
 	type confirmedPayload struct {

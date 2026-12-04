@@ -271,15 +271,11 @@ changes to make before it is reachable from the internet.
 
 ## API Endpoints
 
-The API is currently versioned under `/v1`.
-
-### Check-ins
-
-- `GET /v1/checkins/checkouts`: Get a list of checkouts, filtered by query parameters such as `location_group_name` and `checked_out_after`.
-
-### Locations
-
-- `GET /v1/locations`: Get a list of locations.
+The JSON API is versioned under `/v1`. The complete route and access table is
+[`docs/api.md`](docs/api.md), generated from
+[`internal/controllers/apicontract/contract.go`](internal/controllers/apicontract/contract.go)
+and checked by `TestAPIContractMatchesRegisteredRoutes`, so it cannot drift
+from the controllers.
 
 ## Development Conventions
 
