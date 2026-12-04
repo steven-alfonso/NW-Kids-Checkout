@@ -13,12 +13,8 @@ function shallowDiffers(a, b) {
 // without pulling in the React compatibility runtime.
 export function memo(InnerComponent, comparer) {
   function shouldUpdate(nextProps) {
-    const ref = this.props.ref;
-    if (ref != nextProps.ref && ref) {
-      typeof ref === 'function' ? ref(null) : (ref.current = null);
-    }
     return comparer
-      ? !comparer(this.props, nextProps) || ref != nextProps.ref
+      ? !comparer(this.props, nextProps)
       : shallowDiffers(this.props, nextProps);
   }
 
@@ -27,7 +23,6 @@ export function memo(InnerComponent, comparer) {
     return createElement(InnerComponent, props);
   }
   Memoed.displayName = `Memo(${InnerComponent.displayName || InnerComponent.name})`;
-  Memoed.prototype.isReactComponent = true;
   Memoed.type = InnerComponent;
   return Memoed;
 }

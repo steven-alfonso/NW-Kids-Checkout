@@ -1,5 +1,4 @@
 import { createPortal } from 'preact';
-import { memo } from './memo.js';
 import {
   useCallback,
   useLayoutEffect,
@@ -10,13 +9,7 @@ import {
 import { subscribeClock } from './clock.js';
 import {
   CONFIRM_OVERRIDE_TTL_MS,
-  FLASH_RESET_DELAY_MS,
-  TIME_PILL_BASE_CLASS,
-  TIME_PILL_OVERDUE_BASE_CLASS,
-  formatHeaderTime,
-  formatMinutesAgo,
-  getMinutesAgoFromTimestamp,
-  getTimePillClassFromMinutes
+  FLASH_RESET_DELAY_MS
 } from './lib/time.js';
 import {
   compareByCheckoutId,
@@ -43,13 +36,12 @@ import {
   safeCheckedOutAfter,
   sessionExpiredRedirect
 } from './lib/poll.js';
-import {
-  getLocationGroupColor,
-  getOverdueGroupLabel
-} from './lib/groups.js';
+import { getLocationGroupColor } from './lib/groups.js';
 
-const CONFIRMED_ICON_SRC = '/static/img/confirmed-checkbox.svg';
-const MANUAL_STAR_ICON_SRC = '/static/img/star.svg';
+import { ChildRow } from './components/ChildRow.jsx';
+import { OverdueRow } from './components/OverdueRow.jsx';
+import { HeaderTime } from './components/time.jsx';
+
 const API_URL = '';
 
 const badgeBaseClass =
@@ -61,232 +53,9 @@ const searchTogglePathOne =
 const searchTogglePathTwo =
   'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z';
 
-function childLabelName(child) {
-  return `${child.first_name || ''} ${child.last_name || ''}`.trim();
-}
-
-function childCode(child) {
-  return child.source === 'manual'
-    ? '---'
-    : child.security_code || '----';
-}
-
 function stableRowKey(child, index) {
   return getChildId(child) || getChildSignature(child) || `row-${index}`;
 }
-
-function locationGroupStyle(child) {
-  return { backgroundColor: getLocationGroupColor(child.location_group_id) };
-}
-
-function ConfirmControl({ child, confirmed, onChange }) {
-  return (
-    <label
-      class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none"
-      data-confirmed-label
-      data-confirmed-state={confirmed ? 'confirmed' : 'unconfirmed'}
-    >
-      <input
-        type="checkbox"
-        class="sr-only child-confirmed-checkbox"
-        aria-label={`Mark ${childLabelName(child)} as confirmed`}
-        data-child-id={getChildId(child)}
-        data-planning-center-id={child.planning_center_id || ''}
-        data-public-id={child.public_id || ''}
-        data-source={child.source || ''}
-        checked={confirmed}
-        onChange={(event) => onChange(event.currentTarget)}
-      />
-      <img
-        src={CONFIRMED_ICON_SRC}
-        alt=""
-        class="h-10 w-10 block"
-        data-confirmed-icon
-      />
-    </label>
-  );
-}
-
-function TimeLabel({ baseClass, childId, checkedOutAtMs, confirmed }) {
-  const [minutes, setMinutes] = useState(() =>
-    getMinutesAgoFromTimestamp(checkedOutAtMs, Date.now())
-  );
-
-  useLayoutEffect(() => {
-    const update = () =>
-      setMinutes(getMinutesAgoFromTimestamp(checkedOutAtMs, Date.now()));
-    update();
-    return subscribeClock(update);
-  }, [checkedOutAtMs]);
-
-  const pillClass = getTimePillClassFromMinutes(
-    checkedOutAtMs,
-    confirmed,
-    minutes
-  );
-
-  return (
-    <div class={`${baseClass} ${pillClass}`} data-child-id={childId}>
-      {formatMinutesAgo(minutes)}
-    </div>
-  );
-}
-
-function HeaderTime() {
-  const [text, setText] = useState(() => formatHeaderTime(Date.now()));
-
-  useLayoutEffect(() => {
-    const update = () => {
-      const next = formatHeaderTime(Date.now());
-      setText((previous) => (previous === next ? previous : next));
-    };
-    update();
-    return subscribeClock(update);
-  }, []);
-
-  return text;
-}
-
-function ChildRowBase({ child, confirmed, flash, onConfirm }) {
-  const name = childLabelName(child);
-
-  return (
-    <div
-      class={`bg-white rounded-lg shadow-[0_0_10px_rgba(0,0,0,0.25)] flex${flash ? ' child-card-flash' : ''}`}
-    >
-      <div
-        class="rounded-l-lg"
-        style={{ ...locationGroupStyle(child), width: '6px', flexShrink: 0 }}
-        aria-hidden="true"
-      ></div>
-      <div class="flex-1 py-2.5 px-4 flex flex-col justify-center">
-        <div class="font-bold text-gray-800 text-2xl mb-0">
-          {name}
-          {child.source === 'manual' && (
-            <img
-              src={MANUAL_STAR_ICON_SRC}
-              alt="Manual checkin"
-              class="inline-block h-5 w-5 ml-2 relative -top-0.5"
-            />
-          )}
-        </div>
-        <div class="flex justify-between items-center">
-          <div class="text-black text-xl">{childCode(child)}</div>
-          <div class="flex items-center gap-3">
-            <TimeLabel
-              baseClass={TIME_PILL_BASE_CLASS}
-              childId={getChildId(child)}
-              checkedOutAtMs={child.checked_out_at_ms}
-              confirmed={confirmed}
-            />
-            <ConfirmControl
-              child={child}
-              confirmed={confirmed}
-              onChange={(checkbox) =>
-                onConfirm(child, checkbox.checked, checkbox)
-              }
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function childRowPropsEqual(prev, next) {
-  return (
-    prev.child === next.child &&
-    prev.confirmed === next.confirmed &&
-    prev.flash === next.flash &&
-    prev.onConfirm === next.onConfirm
-  );
-}
-
-const ChildRow = memo(ChildRowBase, childRowPropsEqual);
-
-function OverdueRowBase({ child, confirmed, groups, onConfirm }) {
-  const checkedOutAtMs = child.checked_out_at_ms;
-  const name = childLabelName(child);
-  const barColor = getLocationGroupColor(child.location_group_id);
-  const groupLabel = getOverdueGroupLabel(child, groups);
-
-  return (
-    <div class="bg-white rounded-lg shadow flex overflow-hidden">
-      <div
-        style={{ backgroundColor: barColor, width: '6px', flexShrink: 0 }}
-        aria-hidden="true"
-      ></div>
-      <div class="flex-1 py-2 px-3 flex flex-col gap-1">
-        <div class="flex items-center gap-2">
-          <span
-            class="inline-block h-2.5 w-2.5 rounded-sm border border-black/10 shrink-0"
-            style={{ backgroundColor: barColor }}
-          ></span>
-          <span class="text-xs font-medium text-slate-600">{groupLabel}</span>
-          <TimeLabel
-            baseClass={TIME_PILL_OVERDUE_BASE_CLASS}
-            childId={getChildId(child)}
-            checkedOutAtMs={checkedOutAtMs}
-            confirmed={confirmed}
-          />
-        </div>
-        <div class="font-bold text-gray-800 text-lg leading-tight">
-          {name}
-          {child.source === 'manual' && (
-            <img
-              src={MANUAL_STAR_ICON_SRC}
-              alt="Manual checkin"
-              class="inline-block h-5 w-5 ml-2 relative -top-0.5"
-            />
-          )}
-        </div>
-        <div class="flex justify-between items-center">
-          <div class="text-black text-base">{childCode(child)}</div>
-          <label
-            class="relative flex items-center cursor-pointer leading-none"
-            data-confirmed-label
-            data-confirmed-state={confirmed ? 'confirmed' : 'unconfirmed'}
-          >
-            <input
-              type="checkbox"
-              class="sr-only child-confirmed-checkbox"
-              aria-label={`Mark ${name} as confirmed`}
-              data-child-id={getChildId(child)}
-              data-planning-center-id={child.planning_center_id || ''}
-              data-public-id={child.public_id || ''}
-              data-source={child.source || ''}
-              checked={confirmed}
-              onChange={(event) =>
-                onConfirm(
-                  child,
-                  event.currentTarget.checked,
-                  event.currentTarget
-                )
-              }
-            />
-            <img
-              src={CONFIRMED_ICON_SRC}
-              alt=""
-              class="h-9 w-9 block"
-              data-confirmed-icon
-            />
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function overdueRowPropsEqual(prev, next) {
-  return (
-    prev.child === next.child &&
-    prev.confirmed === next.confirmed &&
-    prev.groups === next.groups &&
-    prev.onConfirm === next.onConfirm
-  );
-}
-
-const OverdueRow = memo(OverdueRowBase, overdueRowPropsEqual);
 
 export function App() {
   const [children, setChildren] = useState([]);
@@ -316,6 +85,7 @@ export function App() {
   const sheetRef = useRef(null);
   const badgeRef = useRef(null);
   const openerRef = useRef(null);
+  const hasOpenedSheet = useRef(false);
   const activeFetch = useRef(null);
   const checkoutsEtag = useRef(null);
   const limitPrompted = useRef(false);
@@ -435,6 +205,9 @@ export function App() {
     }
     const controller = new AbortController();
     activeFetch.current = controller;
+    // Without a deadline a stalled request keeps activeFetch set and every
+    // later poll exits early, freezing the board indefinitely.
+    const timeout = setTimeout(() => controller.abort(), 15000);
 
     const urlParams = new URLSearchParams(window.location.search);
     const outParams = new URLSearchParams();
@@ -532,8 +305,10 @@ export function App() {
       setListError(true);
       setLoading(false);
       setPollFailed(true);
+      knownChildIds.current = new Set();
       setFlashIds(new Set());
     } finally {
+      clearTimeout(timeout);
       if (activeFetch.current === controller) activeFetch.current = null;
     }
   }
@@ -579,6 +354,19 @@ export function App() {
     replaceSelection(ids, includeUnassigned);
   }
 
+  function toggleSearch() {
+    if (
+      searchExpanded &&
+      searchControlsRef.current?.contains(document.activeElement)
+    ) {
+      // Move focus out before the collapsed panel becomes inert.
+      document
+        .getElementById('search-toggle-button')
+        ?.focus({ preventScroll: true });
+    }
+    setSearchExpanded((value) => !value);
+  }
+
   function handleSelectAll() {
     if (selectAllLabel === 'Deselect all') {
       replaceSelection([], false, { empty: true });
@@ -587,32 +375,26 @@ export function App() {
     replaceSelection([], false);
   }
 
-  const handleConfirm = useCallback(async (child, confirmed, checkbox) => {
+  const handleConfirm = useCallback((child, confirmed) => {
     const childId = getChildId(child);
     const flightKey = childId || getChildSignature(child);
-    if (inFlight.current.has(flightKey)) {
-      checkbox.checked = isConfirmed(child);
-      return;
-    }
+    if (inFlight.current.has(flightKey)) return false;
 
     let endpoint = '';
     if (child.source === 'manual') {
       if (!child.public_id) {
         console.error('Missing public_id for manual confirmation');
-        checkbox.checked = isConfirmed(child);
-        return;
+        return false;
       }
       endpoint = `${API_URL}/v1/checkins/manual-checkins/${encodeURIComponent(child.public_id)}/checked_out_confirmed`;
     } else {
       if (child.source && child.source !== 'planning_center') {
         console.warn(`Skipping confirmation for source: ${child.source}`);
-        checkbox.checked = isConfirmed(child);
-        return;
+        return false;
       }
       if (!child.planning_center_id) {
         console.error('Missing planning_center_id for confirmation');
-        checkbox.checked = isConfirmed(child);
-        return;
+        return false;
       }
       endpoint = `${API_URL}/v1/checkins/${encodeURIComponent(child.planning_center_id)}/checked_out_confirmed`;
     }
@@ -623,25 +405,29 @@ export function App() {
     setOverrides(optimisticOverrides);
 
     inFlight.current.add(flightKey);
-    try {
-      const response = await fetch(endpoint, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmed })
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+    (async () => {
+      try {
+        const response = await fetch(endpoint, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmed })
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+      } catch (error) {
+        console.error('Error confirming checkout:', error);
+        const revertedOverrides = new Map(overridesRef.current);
+        revertedOverrides.delete(childId);
+        overridesRef.current = revertedOverrides;
+        setOverrides(revertedOverrides);
+      } finally {
+        inFlight.current.delete(flightKey);
       }
-    } catch (error) {
-      console.error('Error confirming checkout:', error);
-      const revertedOverrides = new Map(overridesRef.current);
-      revertedOverrides.delete(childId);
-      overridesRef.current = revertedOverrides;
-      setOverrides(revertedOverrides);
-    } finally {
-      inFlight.current.delete(flightKey);
-    }
-  }, [isConfirmed]);
+    })();
+
+    return true;
+  }, []);
 
   function isVisibleFocusable(element) {
     return Boolean(
@@ -662,8 +448,10 @@ export function App() {
     ).filter(isVisibleFocusable);
   }
 
-  function openOverdueSheet() {
-    openerRef.current = document.activeElement;
+  function openOverdueSheet(event) {
+    // Safari/iOS leave activeElement on <body> after a pointer tap; the clicked
+    // badge is the reliable element to restore focus to.
+    openerRef.current = event?.currentTarget || document.activeElement;
     const snapshot = liveOverdue.slice();
     setDrawerRows(snapshot);
     setDrawerCount(snapshot.length);
@@ -863,6 +651,7 @@ export function App() {
     ].filter(Boolean);
 
     if (overdueOpen) {
+      hasOpenedSheet.current = true;
       sheet.removeAttribute('inert');
       background.forEach((element) => element.setAttribute('inert', ''));
       syncSheetToViewport();
@@ -875,6 +664,9 @@ export function App() {
     background.forEach((element) => element.removeAttribute('inert'));
     sheet.style.bottom = '';
     unlockBodyScroll();
+    // This effect also runs on mount with the sheet closed; do not steal focus
+    // to the search toggle before the user has ever opened the sheet.
+    if (!hasOpenedSheet.current) return;
     const opener = openerRef.current;
     openerRef.current = null;
     const fallback = document.getElementById('search-toggle-button');
@@ -1058,7 +850,7 @@ export function App() {
             aria-controls="search-controls"
             aria-label="Toggle search"
             class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-            onClick={() => setSearchExpanded((value) => !value)}
+            onClick={toggleSearch}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -1103,6 +895,7 @@ export function App() {
                   ref={searchInputRef}
                   type="search"
                   autocomplete="off"
+                  aria-label="Search by name or code"
                   placeholder="Search by name or code"
                   value={searchText}
                   onInput={(event) => setSearchText(event.currentTarget.value)}
@@ -1204,7 +997,7 @@ export function App() {
           class="grid grid-cols-1 gap-3 px-4 py-4 md:grid-cols-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:content-start lg:grid-cols-3"
         >
           {listError ? (
-            <div class="text-center text-red-500 py-8">
+            <div class="text-center text-red-500 py-8" role="alert">
               Error loading data. Please try again.
             </div>
           ) : loading ? (
