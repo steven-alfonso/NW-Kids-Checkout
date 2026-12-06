@@ -85,6 +85,18 @@ lint:
 	golangci-lint run
 	golangci-lint run --build-tags dev
 
+.PHONY: lint-js
+# Runs oxlint (configuration in .oxlintrc.json) over the frontend and
+# test-support JavaScript.
+lint-js:
+	npm run lint
+
+.PHONY: typecheck
+# Type-checks the shared frontend JavaScript against the checked-in
+# tsconfig.json (JavaScript with JSDoc, no emit).
+typecheck:
+	npm run typecheck
+
 .PHONY: test
 # Both tag sets are run. The dev-tagged packages hold every test for the
 # dev-only db-init command; without -tags dev those packages are skipped

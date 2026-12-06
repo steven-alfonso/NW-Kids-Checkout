@@ -495,7 +495,7 @@ function unlockBodyScroll() {
     if (typeof window.scrollTo === 'function') {
         try {
             window.scrollTo(0, scrollY);
-        } catch (e) { /* jsdom and some embedders don't implement scrollTo */ }
+        } catch { /* jsdom and some embedders don't implement scrollTo */ }
     }
 }
 

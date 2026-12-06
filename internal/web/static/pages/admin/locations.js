@@ -85,14 +85,6 @@ async function loadData() {
     }
 }
 
-function getLocationGroupName(groupId) {
-    if (!groupId) {
-        return 'Unassigned';
-    }
-    const group = locationGroups.find(item => item.id === groupId);
-    return group ? group.name : 'Unknown group';
-}
-
 function getPlanningCenterParentName(location) {
     if (!location.planning_center_parent_id) {
         return '-';

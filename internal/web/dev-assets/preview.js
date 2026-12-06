@@ -5,6 +5,8 @@
 // validate pill colors and the confirm checkbox without waiting for real time.
 // Call from the browser console on the checkouts page: loadPreviewData()
 // Use the ?debug param for extra console logging while previewing.
+// Global dev helper: called from the browser console and from preview.test.js.
+// oxlint-disable-next-line no-unused-vars
 function loadPreviewData() {
     API_CALL_BLOCKS.fetchChildrenData = true;
 

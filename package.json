@@ -4,6 +4,8 @@
   "description": "",
   "main": "app.js",
   "scripts": {
+    "lint": "oxlint",
+    "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:conformance": "playwright test",
     "test:app": "playwright test --config playwright.app.config.js",
@@ -20,7 +22,9 @@
     "@playwright/test": "1.64.1",
     "@tailwindcss/cli": "4.2.2",
     "jsdom": "^24.0.0",
+    "oxlint": "^1.96.0",
     "tailwindcss": "4.2.2",
+    "typescript": "^7.0.2",
     "vitest": "^2.1.8"
   }
 }

@@ -33,7 +33,7 @@ function loadWindow({ url = 'http://localhost/', navigationLog } = {}) {
                 <div id="manual-checkin-error" class="hidden"></div>
             </div>
         </body></html>`, {runScripts: 'dangerously', url, virtualConsole});
-    dom.window.fetch = async (url, opts) => {
+    dom.window.fetch = async (_url, _opts) => {
         return {ok: true, status: 200, json: async () => [], text: async () => ''};
     };
     dom.window.setInterval = (callback) => {
@@ -474,7 +474,6 @@ describe('manual-checkins modal', () => {
     it('redirects to login when loadManualCheckins session expires (redirected)', async () => {
         const window = loadWindow();
         window.fetch = async () => ({ok: true, redirected: true, url: 'http://localhost/login', status: 200, headers: {get: () => 'text/html'}, json: async () => { throw new Error('should not be called'); }});
-        const origHref = window.location.href;
         // loadManualCheckins is called on DOMContentLoaded; invoke directly to test session handling
         // It should not leave a cryptic error status
         await window.loadManualCheckins?.();
