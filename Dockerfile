@@ -36,7 +36,7 @@ RUN GOOS=linux go build -o /app/nw-kids-checkout .
 # =====================================
 # Final Stage
 # =====================================
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Install runtime dependencies: CA certs for TLS, SQLite libs/CLI
 RUN apk add --no-cache ca-certificates sqlite-libs sqlite tzdata
