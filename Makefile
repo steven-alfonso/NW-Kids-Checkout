@@ -6,6 +6,14 @@ BIN_PATH := ./bin/$(BIN_NAME)
 ASSET_BUILD ?= 0
 ASSET_SCRIPT := go run ./cmd/assets
 
+# Go's -p (packages) and -parallel (tests within a package) both default to
+# GOMAXPROCS. Pass them explicitly so a caller's GOFLAGS=-p=1 cannot silently
+# serialize the suite, and so the parallelism is visible next to the target.
+# Tests open isolated in-memory databases, so packages no longer share state.
+CPUS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+GO_TEST_PACKAGES ?= $(CPUS)
+GO_TEST_PARALLEL ?= $(CPUS)
+
 # help must be first so that it is the default.
 .PHONY: help
 help:
@@ -102,8 +110,8 @@ typecheck:
 # dev-only db-init command; without -tags dev those packages are skipped
 # entirely, which is how a few hundred lines of dbinit tests went unrun.
 test:
-	go tool godotenv go test ./...
-	go tool godotenv go test -tags dev ./...
+	go tool godotenv go test -p $(GO_TEST_PACKAGES) -parallel $(GO_TEST_PARALLEL) ./...
+	go tool godotenv go test -p $(GO_TEST_PACKAGES) -parallel $(GO_TEST_PARALLEL) -tags dev ./...
 	npm test
 
 .PHONY: test-conformance
