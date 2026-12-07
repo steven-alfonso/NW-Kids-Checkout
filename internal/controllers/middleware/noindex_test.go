@@ -11,6 +11,7 @@ import (
 )
 
 func TestNoIndex(t *testing.T) {
+	t.Parallel()
 	newApp := func() *fiber.App {
 		app := fiber.New()
 		app.Use(NoIndex())
@@ -18,6 +19,7 @@ func TestNoIndex(t *testing.T) {
 	}
 
 	t.Run("sets the header on a 200 response", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/data", func(c *fiber.Ctx) error {
 			return c.JSON(fiber.Map{"ok": true})
@@ -32,6 +34,7 @@ func TestNoIndex(t *testing.T) {
 	})
 
 	t.Run("sets the header on a 404 response", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 
 		resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/missing", nil))

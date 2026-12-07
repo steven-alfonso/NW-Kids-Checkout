@@ -14,6 +14,7 @@ import (
 )
 
 func TestRepo_Purge(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "kids-checkin.db")
 
 	store := sqlite3.New(sqlite3.Config{Database: dbPath, Table: Table})
@@ -35,6 +36,7 @@ func TestRepo_Purge(t *testing.T) {
 }
 
 func TestRepo_Purge_missingTable(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "plain.db")
 
 	database, err := sql.Open("sqlite3", dbPath)

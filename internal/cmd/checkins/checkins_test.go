@@ -18,6 +18,7 @@ import (
 // returned wrapped, not stringified into cli.Exit. Stringifying drops the
 // chain so errors.Is/As cannot see the underlying cause.
 func Test_deleteOlderThanCmd_dbInitFailureWraps(t *testing.T) {
+	t.Parallel()
 	// A parent that is a file: MkdirAll fails with "not a directory".
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))

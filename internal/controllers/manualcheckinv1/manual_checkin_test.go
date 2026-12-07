@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// The cap tests below pin production behaviour. A developer's .env may enable
+// the dev bypass, and checkedOutAfterBypassed caches its first read for the
+// whole process, so clear it before any test can observe it.
+func TestMain(m *testing.M) {
+	_ = os.Unsetenv("BYPASS_CHECKED_OUT_AFTER_LIMIT")
+	os.Exit(m.Run())
+}
+
 func TestController_PostManualCheckin(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -135,6 +145,7 @@ func TestController_PostManualCheckin(t *testing.T) {
 }
 
 func Test_checkedOutAfterAllowed(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 	tests := []struct {
@@ -160,6 +171,7 @@ func Test_checkedOutAfterAllowed(t *testing.T) {
 }
 
 func TestController_GetManualCheckins(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -215,6 +227,7 @@ func TestController_GetManualCheckins(t *testing.T) {
 }
 
 func TestController_GetManualCheckins_queryCap(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -319,6 +332,7 @@ func TestController_GetManualCheckins_queryCap(t *testing.T) {
 }
 
 func TestController_GetManualCheckins_createdSortKeepsNewestPendingRows(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -389,6 +403,7 @@ func TestController_GetManualCheckins_createdSortKeepsNewestPendingRows(t *testi
 }
 
 func TestController_GetManualCheckins_conditionalPolling(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -513,6 +528,7 @@ func varyHas(vary, token string) bool {
 }
 
 func TestController_PatchManualCheckedOutConfirmed(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -595,6 +611,7 @@ func TestController_PatchManualCheckedOutConfirmed(t *testing.T) {
 }
 
 func TestController_PatchManualCheckedOut(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -652,6 +669,7 @@ func TestController_PatchManualCheckedOut(t *testing.T) {
 }
 
 func TestController_ManualCheckinsPage_ServerRenderedMenu(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	controller := NewController(nil, store)
 	controller.RegisterRoutes(app)
@@ -684,6 +702,7 @@ func TestController_ManualCheckinsPage_ServerRenderedMenu(t *testing.T) {
 }
 
 func TestController_ManualCheckinsPage_cacheHeaders(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	controller := NewController(nil, store)
 	controller.RegisterRoutes(app)
@@ -730,6 +749,7 @@ func (e *errSessionStore) Delete(id string) error { return nil }
 // not what answers here.
 // TODO(auth): see TestCheckouts_SessionStoreFailureDoesNotCrash in checkinv1.
 func TestManualCheckinsPage_SessionStoreFailureDoesNotCrash(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	app.Use(recover.New())
 	testDB, cleanup, err := db.PrepareTestDB()

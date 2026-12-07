@@ -50,6 +50,7 @@ func countSessions(t *testing.T, dbFile string) int {
 }
 
 func Test_purgeCmd_refusesWithoutForce(t *testing.T) {
+	t.Parallel()
 	dbFile := filepath.Join(t.TempDir(), "kids-checkin.db")
 
 	store := sqlite3.New(sqlite3.Config{Database: dbFile})
@@ -93,13 +94,16 @@ func Test_purgeCmd_deletesEverySession(t *testing.T) {
 }
 
 func Test_purgeCmd_refusesMissingDatabase(t *testing.T) {
+	t.Parallel()
 	t.Run("empty db file", func(t *testing.T) {
+		t.Parallel()
 		err := purgeCmd(t.Context(), newPurgeCommand(t, "", true))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "missing database DSN")
 	})
 
 	t.Run("missing file", func(t *testing.T) {
+		t.Parallel()
 		dbFile := filepath.Join(t.TempDir(), "nope.db")
 
 		err := purgeCmd(t.Context(), newPurgeCommand(t, dbFile, true))
@@ -109,6 +113,7 @@ func Test_purgeCmd_refusesMissingDatabase(t *testing.T) {
 	})
 
 	t.Run("missing directory", func(t *testing.T) {
+		t.Parallel()
 		dir := filepath.Join(t.TempDir(), "nope")
 		dbFile := filepath.Join(dir, "kids-checkin.db")
 
@@ -120,6 +125,7 @@ func Test_purgeCmd_refusesMissingDatabase(t *testing.T) {
 	})
 
 	t.Run("SQLite URI or in-memory database", func(t *testing.T) {
+		t.Parallel()
 		for _, dbFile := range []string{
 			":memory:",
 			"file::memory:?cache=shared",

@@ -44,6 +44,7 @@ func TestIsDev(t *testing.T) {
 }
 
 func TestReadDevAsset(t *testing.T) {
+	t.Parallel()
 	data, err := ReadDevAsset("preview.js")
 	require.NoError(t, err)
 	require.NotEmpty(t, data)
@@ -70,6 +71,7 @@ func TestReadDevAsset(t *testing.T) {
 }
 
 func TestPreviewJSIsNotEmbedded(t *testing.T) {
+	t.Parallel()
 	if _, err := EmbeddedFS.Open("pages/checkoutsv1/preview.js"); err == nil {
 		t.Fatal("preview.js should not be embedded in production assets")
 	}
@@ -82,6 +84,7 @@ func TestPreviewJSIsNotEmbedded(t *testing.T) {
 // is the only thing that catches this, and only when someone runs -trimpath --
 // without this test the verification can be dropped and go green on a normal build.
 func TestResolveDevAssetsDir(t *testing.T) {
+	t.Parallel()
 	// makeRepo lays out <root>/internal/web/dev-assets and returns root.
 	makeRepo := func(t *testing.T, assets bool) string {
 		t.Helper()
@@ -139,6 +142,7 @@ func assertResolvesTo(t *testing.T, root, got string) {
 }
 
 func TestCheckoutsHTMLDoesNotReferencePreview(t *testing.T) {
+	t.Parallel()
 	f, err := EmbeddedFS.Open("pages/checkoutsv1/checkouts.html")
 	if err != nil {
 		t.Fatalf("open checkouts.html: %v", err)
@@ -155,6 +159,7 @@ func TestCheckoutsHTMLDoesNotReferencePreview(t *testing.T) {
 }
 
 func TestFilteredFSBlocksHTML(t *testing.T) {
+	t.Parallel()
 	fsys := NewFilteredFS()
 
 	t.Run("blocks pages html via filtered FS", func(t *testing.T) {
@@ -217,6 +222,7 @@ func TestFilteredFSBlocksHTML(t *testing.T) {
 // original was one 256x247 32bpp entry stored as an uncompressed DIB, 260894
 // bytes for an image that is only ever drawn at 16-48px.
 func TestFaviconIsMultiSize(t *testing.T) {
+	t.Parallel()
 	raw := readEmbedded(t, "img/favicon.ico")
 	require.Less(t, len(raw), 30_000,
 		"favicon.ico is %d bytes; the browser fetches it on every page load. "+
@@ -266,6 +272,7 @@ func TestFaviconIsMultiSize(t *testing.T) {
 // TestManifestIconsAreReasonable guards the icons the manifest pulls in. The
 // 192px one is fetched on every page load, not only on install.
 func TestManifestIconsAreReasonable(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		file      string
 		sizeLimit int64
@@ -296,6 +303,7 @@ func readEmbedded(t *testing.T, name string) []byte {
 	return raw
 }
 func TestLogoRungsServe(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	app.Use("/static", filesystem.New(filesystem.Config{
 		Root:       http.FS(NewFilteredFS()),
@@ -343,6 +351,7 @@ func TestLogoRungsServe(t *testing.T) {
 // rungs are generated from the same SVG in one pass, so a defect in the
 // artwork shows up in all three together.
 func TestLogoRungsHaveOuterRings(t *testing.T) {
+	t.Parallel()
 	img := decodeLogoRung(t, "img/NWKids-logo-320.png")
 
 	b := img.Bounds()
@@ -440,6 +449,7 @@ func TestLogoRungsHaveOuterRings(t *testing.T) {
 // would show as a dark halo or a visible box. The ring test above discards
 // alpha, so it cannot catch that on its own.
 func TestLogoRungsKeepAlpha(t *testing.T) {
+	t.Parallel()
 	img := decodeLogoRung(t, "img/NWKids-logo-320.png")
 	b := img.Bounds()
 
@@ -546,6 +556,7 @@ func near(a, b, tol uint8) bool {
 }
 
 func TestInjectRuntimeConfig(t *testing.T) {
+	t.Parallel()
 	const page = "<!doctype html><html><head><title>x</title></head><body></body></html>"
 
 	on := InjectRuntimeConfig(page, RuntimeConfig{
@@ -575,6 +586,7 @@ func TestInjectRuntimeConfig(t *testing.T) {
 // The two shells that read this config must actually contain <head>, or the
 // injection silently no-ops and the policy stops reaching the page.
 func TestInjectRuntimeConfigRealShells(t *testing.T) {
+	t.Parallel()
 	cfg := RuntimeConfig{
 		MaxCheckedOutAfter:    24 * time.Hour,
 		MaxLimit:              1000,

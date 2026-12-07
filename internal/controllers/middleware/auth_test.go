@@ -58,6 +58,7 @@ func newAuthTestApp(authenticated bool) *fiber.App {
 }
 
 func TestAuthRequired_unauthenticated_clientTypes(t *testing.T) {
+	t.Parallel()
 	t.Run("browser navigation to a v1 HTML page redirects to login", func(t *testing.T) {
 		app := newAuthTestApp(false)
 
@@ -157,6 +158,7 @@ func TestAuthRequired_unauthenticated_clientTypes(t *testing.T) {
 }
 
 func TestAuthRequired_authenticated_passesThrough(t *testing.T) {
+	t.Parallel()
 	app := newAuthTestApp(true)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts", nil)

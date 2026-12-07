@@ -31,6 +31,7 @@ var updateAPIDocs = flag.Bool("update-api-docs", false, "rewrite docs/api.md fro
 // registration calls from the controller sources, so a route registered
 // without a literal path fails here rather than silently escaping the contract.
 func TestAPIContractMatchesRegisteredRoutes(t *testing.T) {
+	t.Parallel()
 	registered := registeredSourceRoutes(t)
 
 	expected := make(map[string]apicontract.Access, len(apicontract.Routes))
@@ -60,6 +61,7 @@ func TestAPIContractMatchesRegisteredRoutes(t *testing.T) {
 // carry no JSON body, so a mutation stops at the content-type guard and no
 // handler reaches Planning Center.
 func TestAPIContractAccessMatchesBehaviour(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
@@ -91,6 +93,7 @@ func TestAPIContractAccessMatchesBehaviour(t *testing.T) {
 // TestMutatingRoutesRequireJSON encodes the request-media rule: every mutating
 // API route mounts RequireJSON before its handler.
 func TestMutatingRoutesRequireJSON(t *testing.T) {
+	t.Parallel()
 	for key, route := range registeredSourceRoutes(t) {
 		method, _, _ := strings.Cut(key, " ")
 		switch method {
@@ -104,6 +107,7 @@ func TestMutatingRoutesRequireJSON(t *testing.T) {
 // be prose: no controller may parse Content-Type itself. RequireJSON is the one
 // implementation, so charset and +json handling cannot drift per handler.
 func TestContentTypeValidationIsCentralized(t *testing.T) {
+	t.Parallel()
 	controllersDir := filepath.Join(moduleRoot(t), "internal", "controllers")
 	allowed := filepath.Join("middleware", "json.go")
 
@@ -146,6 +150,7 @@ func TestContentTypeValidationIsCentralized(t *testing.T) {
 
 // TestAPIDocsAreCurrent keeps docs/api.md generated from the contract.
 func TestAPIDocsAreCurrent(t *testing.T) {
+	t.Parallel()
 	root := moduleRoot(t)
 	path := filepath.Join(root, "docs", "api.md")
 	want := renderAPIDocs()

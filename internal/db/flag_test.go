@@ -74,6 +74,7 @@ func ptr(s string) *string { return &s }
 // cannot silently diverge on connection settings -- the hand-written DSN
 // literal it used to carry was a second copy of these params.
 func TestPrepareTestDB_matchesInitDBConnectionSettings(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)

@@ -12,6 +12,7 @@ import (
 )
 
 func Test_sqliteRepo_GetCheckWindowByID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -51,6 +52,7 @@ func Test_sqliteRepo_GetCheckWindowByID(t *testing.T) {
 }
 
 func Test_sqliteRepo_GetCheckWindowsForEvent(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -101,6 +103,7 @@ func Test_sqliteRepo_GetCheckWindowsForEvent(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListCheckWindows(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -159,6 +162,7 @@ func Test_sqliteRepo_ListCheckWindows(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckWindow(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -206,6 +210,7 @@ func Test_sqliteRepo_CreateCheckWindow(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateCheckWindow(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -274,6 +279,7 @@ func Test_sqliteRepo_UpdateCheckWindow(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteCheckWindow(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -309,7 +315,9 @@ func Test_sqliteRepo_DeleteCheckWindow(t *testing.T) {
 }
 
 func Test_validateWindow(t *testing.T) {
+	t.Parallel()
 	t.Run("valid window", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -322,6 +330,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid start_day_of_week too low", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 0,
 			StartTime:      "09:00",
@@ -335,6 +344,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid start_day_of_week too high", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 8,
 			StartTime:      "09:00",
@@ -348,6 +358,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid end_day_of_week too low", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -361,6 +372,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid end_day_of_week too high", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -374,6 +386,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid start_time format", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "900",
@@ -387,6 +400,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid end_time format", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -400,6 +414,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("invalid timezone", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -413,6 +428,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("valid different timezone", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 1,
 			StartTime:      "09:00",
@@ -425,6 +441,7 @@ func Test_validateWindow(t *testing.T) {
 	})
 
 	t.Run("valid edge case day 7", func(t *testing.T) {
+		t.Parallel()
 		window := EventCheckWindow{
 			StartDayOfWeek: 7,
 			StartTime:      "23:59",

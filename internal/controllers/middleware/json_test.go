@@ -10,6 +10,7 @@ import (
 )
 
 func TestRequireJSON(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	app.Post("/json", RequireJSON(), func(c *fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)
@@ -31,6 +32,7 @@ func TestRequireJSON(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			req := httptest.NewRequestWithContext(t.Context(), fiber.MethodPost, "/json", nil)
 			if tt.contentType != "" {
 				req.Header.Set(fiber.HeaderContentType, tt.contentType)

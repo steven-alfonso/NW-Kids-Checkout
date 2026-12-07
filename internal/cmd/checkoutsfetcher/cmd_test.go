@@ -51,6 +51,7 @@ func testService(checkWindowRepo eventcheckwindow.Repo, eventRepo event.Repo, ch
 }
 
 func Test_eventCheckoutLoop_noEvents(t *testing.T) {
+	t.Parallel()
 	var events []event.Event
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
@@ -67,6 +68,7 @@ func Test_eventCheckoutLoop_noEvents(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_noEventsNeedingUpdate(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: now},
@@ -88,6 +90,7 @@ func Test_eventCheckoutLoop_noEventsNeedingUpdate(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_updatesEventsNeedingUpdate(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_2", AutoFetch: true, LastCheckedOutTime: time.Now().Add(-10 * time.Minute)},
@@ -169,6 +172,7 @@ func Test_eventCheckoutLoop_updatesEventsNeedingUpdate(t *testing.T) {
 }
 
 func Test_processEventCheckouts_createsCheckinsAndUpdatesEvent(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -220,6 +224,7 @@ func Test_processEventCheckouts_createsCheckinsAndUpdatesEvent(t *testing.T) {
 }
 
 func Test_processEventCheckouts_passesThroughFetchedAt(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -263,6 +268,7 @@ func Test_processEventCheckouts_passesThroughFetchedAt(t *testing.T) {
 }
 
 func Test_processEventCheckouts_persistsFetchedAtToDB(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
@@ -304,6 +310,7 @@ func Test_processEventCheckouts_persistsFetchedAtToDB(t *testing.T) {
 }
 
 func Test_processEventCheckouts_genericFetchError_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -343,6 +350,7 @@ func Test_processEventCheckouts_genericFetchError_nonFatal(t *testing.T) {
 }
 
 func Test_processEventCheckouts_paginationLimit_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -375,6 +383,7 @@ func Test_processEventCheckouts_paginationLimit_nonFatal(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_paginationLimit_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -407,6 +416,7 @@ func Test_eventCheckoutLoop_paginationLimit_nonFatal(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_prunesRetryStateForRemovedEvents(t *testing.T) {
+	t.Parallel()
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
 			return []event.Event{{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}}}, nil
@@ -433,6 +443,7 @@ func Test_eventCheckoutLoop_prunesRetryStateForRemovedEvents(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_retryBackoff_skipsEventDuringBackoff(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -484,6 +495,7 @@ func Test_eventCheckoutLoop_retryBackoff_skipsEventDuringBackoff(t *testing.T) {
 }
 
 func Test_processEventCheckouts_consecutiveFailures_escalatesToError(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -522,6 +534,7 @@ func Test_processEventCheckouts_consecutiveFailures_escalatesToError(t *testing.
 }
 
 func Test_processEventCheckouts_successResetsFailureCount(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -574,6 +587,7 @@ func Test_processEventCheckouts_successResetsFailureCount(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_contextCancellation(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_2", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -599,6 +613,7 @@ func Test_eventCheckoutLoop_contextCancellation(t *testing.T) {
 }
 
 func Test_processEventCheckouts_unknownLocation(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -646,6 +661,7 @@ func Test_processEventCheckouts_unknownLocation(t *testing.T) {
 }
 
 func Test_processEventCheckouts_unexpectedLocationType(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -694,6 +710,7 @@ func Test_processEventCheckouts_unexpectedLocationType(t *testing.T) {
 }
 
 func Test_processEventCheckouts_validBatch_advancesWindow(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -739,6 +756,7 @@ func Test_processEventCheckouts_validBatch_advancesWindow(t *testing.T) {
 }
 
 func Test_processEventCheckouts_advanceUsesInjectedClock(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -781,6 +799,7 @@ func Test_processEventCheckouts_advanceUsesInjectedClock(t *testing.T) {
 }
 
 func Test_processEventCheckouts_createFailureDoesNotAbortBatch(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -830,6 +849,7 @@ func Test_processEventCheckouts_createFailureDoesNotAbortBatch(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_genericFetchError_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_ok", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_fail", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -889,6 +909,7 @@ func Test_eventCheckoutLoop_genericFetchError_nonFatal(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_timeout_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_2", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -937,6 +958,7 @@ func Test_eventCheckoutLoop_timeout_nonFatal(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_timeout_placesEventInBackoff(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -981,6 +1003,7 @@ func Test_eventCheckoutLoop_timeout_placesEventInBackoff(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_checkinFailure_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -1031,6 +1054,7 @@ func Test_eventCheckoutLoop_checkinFailure_nonFatal(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_drops_nonFatal(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_dropped", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_ok", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -1088,6 +1112,7 @@ func Test_eventCheckoutLoop_drops_nonFatal(t *testing.T) {
 }
 
 func Test_processEventCheckouts_updateEventFailureDoesNotCorruptState(t *testing.T) {
+	t.Parallel()
 	originalTime := time.Now().Add(-1 * time.Hour).UTC()
 	ev := event.Event{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: originalTime}
 
@@ -1131,6 +1156,7 @@ func Test_processEventCheckouts_updateEventFailureDoesNotCorruptState(t *testing
 }
 
 func Test_getEventMutex_boundedStripedPool(t *testing.T) {
+	t.Parallel()
 	svc := testService(noCheckWindows(), &event.MockRepo{}, &checkin.MockRepo{}, &planningcenter.MockClient{}, &sync.Map{}, 0, false)
 
 	// Exercise the pool concurrently to make sure loads of distinct event IDs
@@ -1170,6 +1196,7 @@ func Test_getEventMutex_boundedStripedPool(t *testing.T) {
 }
 
 func Test_getEventMutex_negativeEventID_doesNotPanic(t *testing.T) {
+	t.Parallel()
 	svc := testService(noCheckWindows(), &event.MockRepo{}, &checkin.MockRepo{}, &planningcenter.MockClient{}, &sync.Map{}, 0, false)
 	require.NotPanics(t, func() {
 		mu := svc.getEventMutex(-1)
@@ -1178,6 +1205,7 @@ func Test_getEventMutex_negativeEventID_doesNotPanic(t *testing.T) {
 }
 
 func Test_processEventCheckouts_concurrentSameEvent_mutexProtection(t *testing.T) {
+	t.Parallel()
 	var maxConcurrent atomic.Int64
 	var currentConcurrent atomic.Int64
 
@@ -1255,6 +1283,7 @@ func Test_processEventCheckouts_concurrentSameEvent_mutexProtection(t *testing.T
 }
 
 func Test_eventCheckoutLoop_contextCancellationMidLoop_breaksEarly(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_2", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -1324,6 +1353,7 @@ func Test_eventCheckoutLoop_contextCancellationMidLoop_breaksEarly(t *testing.T)
 }
 
 func Test_eventCheckoutLoop_stopChClosed_noDispatch(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -1362,6 +1392,7 @@ func Test_eventCheckoutLoop_stopChClosed_noDispatch(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_stopChMidLoop_drainsInFlight(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_2", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -1432,25 +1463,30 @@ func Test_eventCheckoutLoop_stopChMidLoop_drainsInFlight(t *testing.T) {
 }
 
 func Test_shouldSwallowLoopError(t *testing.T) {
+	t.Parallel()
 	t.Run("running normally", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		assert.False(t, shouldSwallowLoopError(ctx, make(chan struct{})))
 	})
 
 	t.Run("stopCh closed during graceful drain", func(t *testing.T) {
+		t.Parallel()
 		stopCh := make(chan struct{})
 		close(stopCh)
 		assert.True(t, shouldSwallowLoopError(t.Context(), stopCh))
 	})
 
 	t.Run("context cancelled (runtime expired)", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		assert.True(t, shouldSwallowLoopError(ctx, make(chan struct{})))
 	})
 
 	t.Run("both stopCh closed and context cancelled", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		stopCh := make(chan struct{})
@@ -1460,6 +1496,7 @@ func Test_shouldSwallowLoopError(t *testing.T) {
 }
 
 func TestMinutesSinceWeekStartUTC(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		mockTime time.Time
@@ -1494,6 +1531,7 @@ func TestMinutesSinceWeekStartUTC(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := minutesSinceWeekStartUTC(tt.mockTime)
 			assert.Equal(t, tt.want, got)
 		})
@@ -1501,6 +1539,7 @@ func TestMinutesSinceWeekStartUTC(t *testing.T) {
 }
 
 func TestLocalToUTCWeekMinutes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 29, 22, 0, 0, 0, time.UTC)
 
 	got, err := localToUTCWeekMinutes(1, 9, 0, "America/New_York", now)
@@ -1509,6 +1548,7 @@ func TestLocalToUTCWeekMinutes(t *testing.T) {
 }
 
 func TestLocalToUTCWeekMinutes_DSTWeek_usesPerDateOffset(t *testing.T) {
+	t.Parallel()
 	// US DST begins Sunday 2026-03-08 02:00 local. A Sunday window must be
 	// converted with the offset that actually applies on that Sunday (EDT,
 	// UTC-4), not the offset of the anchor day (Monday). The minute value is
@@ -1526,6 +1566,7 @@ func TestLocalToUTCWeekMinutes_DSTWeek_usesPerDateOffset(t *testing.T) {
 }
 
 func TestLocalToUTCWeekMinutes_FallBack_RepeatedHour_UsesEarlierOccurrence(t *testing.T) {
+	t.Parallel()
 	// On the UK fall-back night (2026-10-25, 02:00 BST -> 01:00 GMT) the local
 	// hour 01:00 occurs twice. A boundary at "Sunday 01:00" must resolve to the
 	// earlier occurrence, 01:00 BST = 00:00 UTC = 6 days after Monday 00:00 UTC,
@@ -1543,6 +1584,7 @@ func TestLocalToUTCWeekMinutes_FallBack_RepeatedHour_UsesEarlierOccurrence(t *te
 }
 
 func Test_activeEventIDs_FallBack_RepeatedHour_DoesNotExtendWindow(t *testing.T) {
+	t.Parallel()
 	// Europe/London falls back at 2026-10-25 02:00 BST -> 01:00 GMT, so local
 	// 01:00 occurs twice. The window "Sat 23:00 -> Sun 01:00" must end at the
 	// first 01:00 (01:00 BST = 00:00 UTC); it must not stay active into the
@@ -1566,6 +1608,7 @@ func Test_activeEventIDs_FallBack_RepeatedHour_DoesNotExtendWindow(t *testing.T)
 }
 
 func TestLocalToUTCWeekMinutes_SameDay(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
 
 	got, err := localToUTCWeekMinutes(3, 14, 30, "America/Los_Angeles", now)
@@ -1575,6 +1618,7 @@ func TestLocalToUTCWeekMinutes_SameDay(t *testing.T) {
 }
 
 func TestLocalToUTCWeekMinutes_InvalidTimezone(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
 
 	_, err := localToUTCWeekMinutes(1, 9, 0, "Invalid/Timezone", now)
@@ -1583,6 +1627,7 @@ func TestLocalToUTCWeekMinutes_InvalidTimezone(t *testing.T) {
 }
 
 func TestParseTime(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		timeStr   string
@@ -1602,6 +1647,7 @@ func TestParseTime(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			hour, minute, err := parseTime(tt.timeStr)
 			if tt.wantError {
 				assert.Error(t, err)
@@ -1615,6 +1661,7 @@ func TestParseTime(t *testing.T) {
 }
 
 func TestMergeWindows(t *testing.T) {
+	t.Parallel()
 	// Minutes are anchored to Monday 2026-03-23 00:00 UTC, so a weekday offset
 	// of N days is N*1440. America/New_York is EDT (UTC-4) in late March.
 	const (
@@ -1684,6 +1731,7 @@ func TestMergeWindows(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Anchor all windows to the week of Wednesday 2026-03-25 so the
 			// merged minute ranges are deterministic regardless of wall clock.
 			now := time.Date(2026, 3, 25, 12, 0, 0, 0, time.UTC)
@@ -1695,6 +1743,7 @@ func TestMergeWindows(t *testing.T) {
 }
 
 func Test_activeEventIDs_sundayEvening_boundary(t *testing.T) {
+	t.Parallel()
 	// Sunday evening in America/New_York overlaps UTC Monday (local Sunday
 	// 21:00 EST = Monday 02:00 UTC). The window comparison must be anchored to
 	// the local week so events whose windows are not yet open are not
@@ -1718,6 +1767,7 @@ func Test_activeEventIDs_sundayEvening_boundary(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_windowMergeError_logsViaContextLogger(t *testing.T) {
+	t.Parallel()
 	capture := &logger.CaptureSlogHandler{}
 	logCtx := logger.WithLogger(t.Context(), slog.New(capture))
 
@@ -1750,6 +1800,7 @@ func Test_eventCheckoutLoop_windowMergeError_logsViaContextLogger(t *testing.T) 
 }
 
 func Test_resolveLookBackTime_logsWarningViaLogger(t *testing.T) {
+	t.Parallel()
 	capture := &logger.CaptureSlogHandler{}
 	log := slog.New(capture)
 
@@ -1766,6 +1817,7 @@ func Test_resolveLookBackTime_logsWarningViaLogger(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_windowFiltersEvents(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_active", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 		{ID: 2, PlanningCenterID: "evt_inactive", AutoFetch: true, LastCheckedOutTime: time.Time{}},
@@ -1829,6 +1881,7 @@ func Test_eventCheckoutLoop_windowFiltersEvents(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_noWindows_alwaysActive(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -1871,6 +1924,7 @@ func Test_eventCheckoutLoop_noWindows_alwaysActive(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_windowRepoError(t *testing.T) {
+	t.Parallel()
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
 			return []event.Event{{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true}}, nil
@@ -1889,6 +1943,7 @@ func Test_eventCheckoutLoop_windowRepoError(t *testing.T) {
 }
 
 func Test_eventCheckoutLoop_windowsDisabled_ignoresWindows(t *testing.T) {
+	t.Parallel()
 	events := []event.Event{
 		{ID: 1, PlanningCenterID: "evt_1", AutoFetch: true, LastCheckedOutTime: time.Time{}},
 	}
@@ -1956,6 +2011,7 @@ func fetchCheckoutsCommand() *cli.Command {
 // panicking when the database cannot be initialized (bad path, permissions,
 // corrupt file).
 func Test_FetchCheckouts_dbInitFailure(t *testing.T) {
+	t.Parallel()
 	// InitDB now mkdirs the parent, so a missing dir no longer fails. Use a
 	// parent that is a file: MkdirAll fails with "not a directory", which is
 	// the same class (bad path) the test exists to cover.
@@ -2000,6 +2056,7 @@ func runWithBlocks(svc *Service, ctx context.Context, stopCh, forceExitCh <-chan
 // check returns immediately when stopCh is already closed, so no polling round
 // is scheduled.
 func Test_run_preclosedStopCh_exitsWithoutPolling(t *testing.T) {
+	t.Parallel()
 	listCalled := atomic.Bool{}
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
@@ -2027,6 +2084,7 @@ func Test_run_preclosedStopCh_exitsWithoutPolling(t *testing.T) {
 // Test_run_cancelledContext_exitsWithoutPolling asserts the pre-loop shutdown
 // check returns immediately when the context is already done.
 func Test_run_cancelledContext_exitsWithoutPolling(t *testing.T) {
+	t.Parallel()
 	listCalled := atomic.Bool{}
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
@@ -2055,6 +2113,7 @@ func Test_run_cancelledContext_exitsWithoutPolling(t *testing.T) {
 // caught by the blocking select after a polling round and surfaced as the
 // forced-exit error.
 func Test_run_forceExitChClosed_forceExits(t *testing.T) {
+	t.Parallel()
 	var listCalls atomic.Int64
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
@@ -2084,6 +2143,7 @@ func Test_run_forceExitChClosed_forceExits(t *testing.T) {
 // Test_run_stopChClosedDuringRun_exitsCleanly asserts that closing stopCh while
 // the loop is sleeping on its interval exits cleanly via the blocking select.
 func Test_run_stopChClosedDuringRun_exitsCleanly(t *testing.T) {
+	t.Parallel()
 	eventRepo := &event.MockRepo{
 		ListEventsFunc: func(ctx context.Context, filter event.EventFilter) ([]event.Event, error) {
 			return nil, nil
@@ -2270,6 +2330,7 @@ func runSignalLoopInGoroutine(logCtx context.Context, sigCh <-chan os.Signal, si
 }
 
 func Test_runSignalLoop_firstSignal_gracefulStop(t *testing.T) {
+	t.Parallel()
 	sigCh := make(chan os.Signal, 1)
 	sigDone := make(chan struct{})
 	stopCh := make(chan struct{})
@@ -2292,6 +2353,7 @@ func Test_runSignalLoop_firstSignal_gracefulStop(t *testing.T) {
 }
 
 func Test_runSignalLoop_secondSignal_forcesImmediateExit(t *testing.T) {
+	t.Parallel()
 	sigCh := make(chan os.Signal, 1)
 	sigDone := make(chan struct{})
 	stopCh := make(chan struct{})
@@ -2313,6 +2375,7 @@ func Test_runSignalLoop_secondSignal_forcesImmediateExit(t *testing.T) {
 }
 
 func Test_runSignalLoop_secondSignal_stopsForceExitTimer(t *testing.T) {
+	t.Parallel()
 	const shortGrace = 50 * time.Millisecond
 
 	sigCh := make(chan os.Signal, 1)
@@ -2338,6 +2401,7 @@ func Test_runSignalLoop_secondSignal_stopsForceExitTimer(t *testing.T) {
 }
 
 func Test_runSignalLoop_forceExitTimer_closesForceExitCh(t *testing.T) {
+	t.Parallel()
 	const shortGrace = 50 * time.Millisecond
 
 	sigCh := make(chan os.Signal, 1)
@@ -2363,6 +2427,7 @@ func Test_runSignalLoop_forceExitTimer_closesForceExitCh(t *testing.T) {
 }
 
 func Test_runSignalLoop_sigDoneClosed_noSignal_exitsCleanly(t *testing.T) {
+	t.Parallel()
 	sigCh := make(chan os.Signal, 1)
 	sigDone := make(chan struct{})
 	close(sigDone)
@@ -2389,6 +2454,7 @@ func Test_runSignalLoop_sigDoneClosed_noSignal_exitsCleanly(t *testing.T) {
 // stopCh closes. Deriving WithCancel/WithTimeout directly from the parent
 // lets the first Ctrl-C abort in-flight polls instead of draining.
 func Test_fetcherContext_detachedFromParentCancel(t *testing.T) {
+	t.Parallel()
 	parent, parentCancel := context.WithCancel(context.Background())
 
 	child, cancel := fetcherContext(parent, true, 0)
@@ -2399,6 +2465,7 @@ func Test_fetcherContext_detachedFromParentCancel(t *testing.T) {
 }
 
 func Test_fetcherContext_timeoutDetachedFromParentCancel(t *testing.T) {
+	t.Parallel()
 	parent, parentCancel := context.WithCancel(context.Background())
 
 	child, cancel := fetcherContext(parent, false, 5*time.Second)
