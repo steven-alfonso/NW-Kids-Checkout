@@ -237,8 +237,9 @@ jobs:
   # keeps fullyParallel off, which would otherwise shard by file and hand one
   # runner all 47 tests; workers stays at 1, so each shard is still serial.
   #
-  # Every shard pays the Chromium install, which is why the three-second
-  # vanilla browser checks ride along with shard 1 instead of getting a job.
+  # Each shard restores the cached browser rather than downloading it, but the
+  # install is still a per-shard step, which is why the three-second vanilla
+  # browser checks ride along with shard 1 instead of getting a job.
   conformance:
     name: Checkouts conformance (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
@@ -259,6 +260,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The browser download is ~20s per shard. Keying on package-lock.json ties
+      # the cache to the pinned @playwright/test version, and Playwright still
+      # verifies the exact browser revision, so a stale entry just triggers a
+      # download instead of running the wrong browser.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      # --with-deps stays on even on a hit: it installs the system libraries the
+      # browser needs, and apt is a no-op for the packages the runner image
+      # already has.
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
