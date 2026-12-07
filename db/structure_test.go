@@ -13,7 +13,9 @@ import (
 
 func TestStructureSQLMatchesMigrations(t *testing.T) {
 	t.Parallel()
-	db, err := sql.Open("sqlite3", "file::memory:?cache=shared")
+	// A named database keeps this test isolated from the other in-memory tests
+	// in this parallel package.
+	db, err := sql.Open("sqlite3", "file:structure_test?mode=memory&cache=shared")
 	require.NoError(t, err)
 	defer db.Close()
 

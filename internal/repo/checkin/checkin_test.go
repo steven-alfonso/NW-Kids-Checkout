@@ -447,10 +447,10 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 	testDB := newTestDB(t)
 	s := NewRepo(testDB)
 
-	// Capture the first case's cutoff once so the fixtures below can be placed
-	// relative to the same instant. Recomputing time.Now() in beforeFn made the
-	// "1ms older" margin depend on statement latency.
-	cutoff := time.Now().Add(-24 * time.Hour)
+	// One clock reading for both the cutoff and the rows, matching the
+	// manualcheckin twin. Reading time.Now() again inside beforeFn made the
+	// 1ms boundary depend on how long the test took to get there.
+	reference := time.Now()
 
 	tests := []struct {
 		name      string
@@ -462,7 +462,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 	}{
 		{
 			name:      "remove older than 1 day",
-			olderThan: cutoff,
+			olderThan: reference.Add(-24 * time.Hour),
 			expected:  1,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -474,7 +474,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 					FirstName:        "somefirstname1",
 					LastName:         "somelastname1",
 					SecurityCode:     "ABC123",
-					CheckedOutAt:     cutoff.Add(-1 * time.Millisecond),
+					CheckedOutAt:     reference.Add(-24 * time.Hour).Add(-1 * time.Millisecond),
 				})
 				require.NoError(t, err)
 				_, err = s.CreateCheckin(t.Context(), Checkin{
@@ -483,7 +483,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 					FirstName:        "somefirstname2",
 					LastName:         "somelastname2",
 					SecurityCode:     "321CBA",
-					CheckedOutAt:     cutoff.Add(1 * time.Hour),
+					CheckedOutAt:     reference.Add(-2 * time.Hour),
 				})
 				require.NoError(t, err)
 			},
