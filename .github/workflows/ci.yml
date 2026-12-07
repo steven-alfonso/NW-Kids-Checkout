@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   go:
-    name: Go
+    name: Go build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +62,74 @@ jobs:
           go env CGO_ENABLED CC
           gcc --version | head -1
 
+      # Builds the binary, which is what the release Dockerfile does. Catches a
+      # broken //go:embed or an asset pipeline that has fallen behind the
+      # classes the templates use.
+      #
+      # The Dockerfile's builder stage builds main.go directly rather than
+      # ./..., because ./... would also compile the dev-only cmd/randomdata
+      # helper. This does the same, so a failure here is a failure in the
+      # artifact that ships.
+      - name: Build
+        run: go build -o /dev/null main.go
+
+  # The test variants do not share build artifacts: -trimpath and -tags each
+  # produce a different build, and -trimpath in particular costs a full cold
+  # compile the other passes cannot reuse. A matrix runs each variant on its
+  # own runner, so this check takes as long as the slowest variant instead of
+  # the sum.
+  #
+  # -trimpath is tested for the same reason the Go version is not pinned in
+  # this file: it is how the shipped binary is built, and a plain `go test`
+  # cannot see this class of failure at all. These passes were non-blocking
+  # while they were red; they caught TestReadDevAsset failing under -trimpath,
+  # which is why they are required now.
+  go-test:
+    name: Go test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      # One red variant should not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            args: ./...
+          - name: dev tag
+            args: -tags dev ./...
+          - name: trimpath
+            args: -trimpath ./...
+          - name: trimpath + dev tag
+            args: -trimpath -tags dev ./...
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain and cache key as the Go job.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: go test ${{ matrix.args }}
+        run: go test ${{ matrix.args }}
+
+  # gofmt, go vet, and golangci-lint are static checks, so they run in their
+  # own job: a formatting or lint failure is a separate check and does not wait
+  # for the test passes in the Go job.
+  lint-go:
+    name: Backend lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain and caches as the Go job. go vet needs the module graph
+      # downloaded, and the build cache makes that pass cheap.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
       - name: Verify gofmt
         run: |
           unformatted=$(gofmt -l .)
@@ -91,39 +159,29 @@ jobs:
           version: v2.15.0
           args: --timeout=5m --build-tags dev
 
-      - name: Test
-        run: go test ./...
+  # The frontend static checks get the same treatment, separate from the
+  # frontend test suite.
+  lint-web:
+    name: Frontend lint and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Test with the dev build tag
-        run: go test -tags dev ./...
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
 
-      # -trimpath is here for the same reason the Go version is not pinned in
-      # this file: it tests how the shipped binary is actually built. It needs
-      # its own pass because a plain `go test ./...` cannot see this class of
-      # failure at all.
-      #
-      # These two steps were non-blocking while they were red. They caught a real
-      # bug: TestReadDevAsset could not find dev-assets/preview.js, because
-      # DevAssetsDir trusted runtime.Caller without verifying the result and
-      # -trimpath rewrites that to a module-relative path. DevAssetsDir now
-      # verifies the candidate and falls back to walking up from the working
-      # directory, so these are required again.
-      - name: Test with -trimpath
-        run: go test -trimpath ./...
+      # Oxlint and tsc are devDependencies, so this installs the same tree the
+      # frontend job does.
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Test with -trimpath and the dev build tag
-        run: go test -trimpath -tags dev ./...
+      - name: Oxlint
+        run: npm run lint
 
-      # Builds the binary, which is what the release Dockerfile does. Catches a
-      # broken //go:embed or an asset pipeline that has fallen behind the
-      # classes the templates use.
-      #
-      # The Dockerfile's builder stage builds main.go directly rather than
-      # ./..., because ./... would also compile the dev-only cmd/randomdata
-      # helper. This does the same, so a failure here is a failure in the
-      # artifact that ships.
-      - name: Build
-        run: go build -o /dev/null main.go
+      - name: Typecheck
+        run: npm run typecheck
 
   js:
     name: Frontend
@@ -171,10 +229,26 @@ jobs:
       - name: Test
         run: npm test
 
+  # The suite is 47 independent specs behind one browser, so it is sharded
+  # rather than left serial: each test installs its own fake API state on its
+  # own page, so splitting them across runners changes nothing but wall clock.
+  #
+  # --fully-parallel is only there to make sharding split by test. The config
+  # keeps fullyParallel off, which would otherwise shard by file and hand one
+  # runner all 47 tests; workers stays at 1, so each shard is still serial.
+  #
+  # Each shard restores the cached browser rather than downloading it, but the
+  # install is still a per-shard step, which is why the three-second vanilla
+  # browser checks ride along with shard 1 instead of getting a job.
   conformance:
-    name: Checkouts conformance
+    name: Checkouts conformance (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # A failure in one shard should not cancel the other.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
@@ -186,20 +260,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The browser download is ~20s per shard. Keying on package-lock.json ties
+      # the cache to the pinned @playwright/test version, and Playwright still
+      # verifies the exact browser revision, so a stale entry just triggers a
+      # download instead of running the wrong browser.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      # --with-deps stays on even on a hit: it installs the system libraries the
+      # browser needs, and apt is a no-op for the packages the runner image
+      # already has.
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run conformance suite
-        run: npm run test:conformance
+        run: npm run test:conformance -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --fully-parallel
 
       - name: Run vanilla browser regressions
+        if: matrix.shard == 1
         run: npm run test:app
 
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-conformance
+          name: playwright-conformance-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7

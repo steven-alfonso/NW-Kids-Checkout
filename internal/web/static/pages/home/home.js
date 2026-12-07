@@ -37,7 +37,7 @@ async function loadLocationGroups() {
             return;
         }
         groups = await response.json();
-    } catch (error) {
+    } catch {
         return;
     }
     if (!groups || groups.length === 0) {

@@ -2002,7 +2002,6 @@ describe('checkoutsv1/checkouts', () => {
                 expect(names(w)).toEqual(['Charlie Test', 'Bravo Test', 'Alpha Test']);
                 const rowC = sheetRowFor(w, 'c');
                 const rowB = sheetRowFor(w, 'b');
-                const rowA = sheetRowFor(w, 'a');
 
                 // Alpha is the oldest, so it is the one that ages out of the
                 // -31m window -- and newest-first puts it at the tail, so the two

@@ -6,13 +6,13 @@ async function loadEvents() {
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     let data;
-    try { data = JSON.parse(text); } catch (_) { data = text; }
+    try { data = JSON.parse(text); } catch { data = text; }
     const msg = (data && data.error) || (data && data.message) || (data && data.sorry) || text || `failed to load events (${response.status})`;
     throw new Error(msg);
   }
   try {
     return await response.json();
-  } catch (_) {
+  } catch {
     const text = await response.text().catch(() => '');
     if (text && text.trim().startsWith('<')) {
       throw new Error('failed to load events: received HTML instead of JSON (maybe not authenticated)');

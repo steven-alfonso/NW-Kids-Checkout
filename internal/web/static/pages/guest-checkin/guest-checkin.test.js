@@ -38,7 +38,7 @@ function loadWindow() {
             </div>
         </body></html>`;
     const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/' });
-    dom.window.fetch = async (url, opts) => ({
+    dom.window.fetch = async (_url, _opts) => ({
         ok: true,
         status: 200,
         json: async () => ({ public_id: 'abc', status: 'pending' }),
@@ -51,30 +51,6 @@ function loadWindow() {
     return dom.window;
 }
 
-
-function fillValidParent(window) {
-    window.document.getElementById('parent-first-name').value = 'John';
-    window.document.getElementById('parent-last-name').value = 'Smith';
-    window.document.getElementById('parent-phone').value = '5551234';
-    window.document.getElementById('parent-email').value = 'john@example.com';
-    window.document.getElementById('parent-address1').value = '123 Main St';
-    window.document.getElementById('parent-address2').value = '';
-    window.document.getElementById('parent-city').value = 'Seattle';
-    window.document.getElementById('parent-state').value = 'WA';
-    window.document.getElementById('parent-zip').value = '98101';
-    const ack = window.document.getElementById('safety-ack');
-    if (ack) ack.checked = true;
-}
-function fillValidChild(window, rowIdx = 0) {
-    const rows = window.document.querySelectorAll('.child-row');
-    const row = rows[rowIdx];
-    if (!row) return;
-    const fn = row.querySelector('.child-first-name'); if (fn) fn.value = 'Timmy';
-    const ln = row.querySelector('.child-last-name'); if (ln) ln.value = 'Smith';
-    const dob = row.querySelector('.child-dob'); if (dob) dob.value = '2020-01-01';
-    const gender = row.querySelector('.child-gender'); if (gender) gender.value = 'boy';
-    const rel = row.querySelector('.child-relationship'); if (rel) rel.value = 'parent';
-}
 
 afterEach(() => {
     vi.useRealTimers();

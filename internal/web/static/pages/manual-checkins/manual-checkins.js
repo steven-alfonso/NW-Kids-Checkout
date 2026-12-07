@@ -60,12 +60,6 @@ function toggleManualCheckinModal(open) {
     }
 }
 
-function escapeHtml(value) {
-    const div = document.createElement('div');
-    div.textContent = String(value ?? '');
-    return div.innerHTML;
-}
-
 // Resolve the URL's limit once. An invalid value is replaced for the poll and
 // the page offers to fix the URL; declining still polls with the safe value.
 function limitForPoll() {
