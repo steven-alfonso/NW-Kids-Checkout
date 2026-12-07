@@ -62,35 +62,6 @@ jobs:
           go env CGO_ENABLED CC
           gcc --version | head -1
 
-      - name: Verify gofmt
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "::error::gofmt needed on these files:"
-            echo "$unformatted"
-            echo "Run: gofmt -w ."
-            exit 1
-          fi
-
-      - name: go vet
-        # Both tag sets: the dev-tagged packages are skipped entirely without
-        # -tags dev, so a vet pass without them inspects strictly less.
-        run: |
-          go vet ./...
-          go vet -tags dev ./...
-
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.15.0
-          args: --timeout=5m
-
-      - name: golangci-lint (dev tag)
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.15.0
-          args: --timeout=5m --build-tags dev
-
       - name: Test
         run: go test ./...
 
@@ -124,6 +95,76 @@ jobs:
       # artifact that ships.
       - name: Build
         run: go build -o /dev/null main.go
+
+  # gofmt, go vet, and golangci-lint are static checks, so they run in their
+  # own job: a formatting or lint failure is a separate check and does not wait
+  # for the test passes in the Go job.
+  lint-go:
+    name: Backend lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain and caches as the Go job. go vet needs the module graph
+      # downloaded, and the build cache makes that pass cheap.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Verify gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed on these files:"
+            echo "$unformatted"
+            echo "Run: gofmt -w ."
+            exit 1
+          fi
+
+      - name: go vet
+        # Both tag sets: the dev-tagged packages are skipped entirely without
+        # -tags dev, so a vet pass without them inspects strictly less.
+        run: |
+          go vet ./...
+          go vet -tags dev ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+
+      - name: golangci-lint (dev tag)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          args: --timeout=5m --build-tags dev
+
+  # The frontend static checks get the same treatment, separate from the
+  # frontend test suite.
+  lint-web:
+    name: Frontend lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      # Oxlint and tsc are devDependencies, so this installs the same tree the
+      # frontend job does.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Oxlint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
 
   js:
     name: Frontend
