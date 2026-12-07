@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   go:
-    name: Go
+    name: Go build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -162,7 +162,7 @@ jobs:
   # The frontend static checks get the same treatment, separate from the
   # frontend test suite.
   lint-web:
-    name: Frontend lint
+    name: Frontend lint and typecheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -241,7 +241,7 @@ jobs:
   # install is still a per-shard step, which is why the three-second vanilla
   # browser checks ride along with shard 1 instead of getting a job.
   conformance:
-    name: Checkouts conformance (${{ matrix.shard }}/2)
+    name: Checkouts conformance (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -265,7 +265,6 @@ jobs:
       # verifies the exact browser revision, so a stale entry just triggers a
       # download instead of running the wrong browser.
       - name: Cache Playwright browsers
-        id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -278,7 +277,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run conformance suite
-        run: npm run test:conformance -- --shard=${{ matrix.shard }}/2 --fully-parallel
+        run: npm run test:conformance -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --fully-parallel
 
       - name: Run vanilla browser regressions
         if: matrix.shard == 1

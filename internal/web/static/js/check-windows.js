@@ -3,11 +3,15 @@ const dayNames = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'S
 /**
  * Typed lookup for the form controls this module reads and writes.
  * @param {string} id
- * @returns {HTMLInputElement}
+ * @returns {HTMLInputElement | HTMLSelectElement}
  */
-function inputById(id) {
-    return /** @type {HTMLInputElement} */ (document.getElementById(id));
+function formControlById(id) {
+    return /** @type {HTMLInputElement | HTMLSelectElement} */ (document.getElementById(id));
 }
+
+// The surrounding page owns the status widgets; the modal only calls them
+// when the page provides them.
+const hostPage = /** @type {any} */ (window);
 
 const modalMarkup = `
 <div id="window-modal" class="fixed inset-0 z-50 hidden">
@@ -205,10 +209,10 @@ function validateForm() {
     clearFieldErrors();
     clearModalError();
 
-    const startTime = inputById('start-time').value.trim();
-    const startAmpm = inputById('start-time-ampm').value;
-    const endTime = inputById('end-time').value.trim();
-    const endAmpm = inputById('end-time-ampm').value;
+    const startTime = formControlById('start-time').value.trim();
+    const startAmpm = formControlById('start-time-ampm').value;
+    const endTime = formControlById('end-time').value.trim();
+    const endAmpm = formControlById('end-time-ampm').value;
 
     if (!startTime) {
         showFieldError('start-time', 'Start time is required');
@@ -301,14 +305,14 @@ async function openCheckWindowsModal(eventId, eventName) {
 function openAddWindow() {
     clearFieldErrors();
     clearModalError();
-    inputById('window-id').value = '';
-    inputById('start-day').value = '7';
-    inputById('start-time').value = '';
-    inputById('start-time-ampm').value = 'AM';
-    inputById('end-day').value = '7';
-    inputById('end-time').value = '';
-    inputById('end-time-ampm').value = 'AM';
-    inputById('timezone').value = 'America/Chicago';
+    formControlById('window-id').value = '';
+    formControlById('start-day').value = '7';
+    formControlById('start-time').value = '';
+    formControlById('start-time-ampm').value = 'AM';
+    formControlById('end-day').value = '7';
+    formControlById('end-time').value = '';
+    formControlById('end-time-ampm').value = 'AM';
+    formControlById('timezone').value = 'America/Chicago';
 
     modalTitle().textContent = `${activeEvent?.name || 'Event'} - Add Check Window`;
     showForm();
@@ -322,16 +326,16 @@ function openEditWindow(windowId) {
 
     clearFieldErrors();
     clearModalError();
-    inputById('window-id').value = windowId;
-    inputById('start-day').value = String(window.start_day_of_week);
+    formControlById('window-id').value = windowId;
+    formControlById('start-day').value = String(window.start_day_of_week);
     const startTime = format24To12(window.start_time);
-    inputById('start-time').value = startTime ? startTime.hhmm : window.start_time;
-    inputById('start-time-ampm').value = startTime ? startTime.ampm : 'AM';
-    inputById('end-day').value = String(window.end_day_of_week);
+    formControlById('start-time').value = startTime ? startTime.hhmm : window.start_time;
+    formControlById('start-time-ampm').value = startTime ? startTime.ampm : 'AM';
+    formControlById('end-day').value = String(window.end_day_of_week);
     const endTime = format24To12(window.end_time);
-    inputById('end-time').value = endTime ? endTime.hhmm : window.end_time;
-    inputById('end-time-ampm').value = endTime ? endTime.ampm : 'AM';
-    inputById('timezone').value = window.timezone;
+    formControlById('end-time').value = endTime ? endTime.hhmm : window.end_time;
+    formControlById('end-time-ampm').value = endTime ? endTime.ampm : 'AM';
+    formControlById('timezone').value = window.timezone;
 
     modalTitle().textContent = `${activeEvent?.name || 'Event'} - Edit Check Window`;
     showForm();
@@ -357,16 +361,16 @@ async function handleFormSubmit(event) {
         return;
     }
 
-    const windowId = inputById('window-id').value;
+    const windowId = formControlById('window-id').value;
     const payload = {
-        start_day_of_week: parseInt(inputById('start-day').value, 10),
-        start_time: to24Hour(inputById('start-time').value.trim(), inputById('start-time-ampm').value),
-        end_day_of_week: parseInt(inputById('end-day').value, 10),
-        end_time: to24Hour(inputById('end-time').value.trim(), inputById('end-time-ampm').value),
-        timezone: inputById('timezone').value
+        start_day_of_week: parseInt(formControlById('start-day').value, 10),
+        start_time: to24Hour(formControlById('start-time').value.trim(), formControlById('start-time-ampm').value),
+        end_day_of_week: parseInt(formControlById('end-day').value, 10),
+        end_time: to24Hour(formControlById('end-time').value.trim(), formControlById('end-time-ampm').value),
+        timezone: formControlById('timezone').value
     };
 
-    /** @type {any} */ (window).clearPageStatus?.();
+    hostPage.clearPageStatus?.();
     modalPendingRequests += 1;
 
     try {
@@ -376,14 +380,14 @@ async function handleFormSubmit(event) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            /** @type {any} */ (window).setPageStatus?.('Check window updated successfully', 'success');
+            hostPage.setPageStatus?.('Check window updated successfully', 'success');
         } else {
             await fetchJson(`/v1/admin/events/${activeEvent.id}/check-windows`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            /** @type {any} */ (window).setPageStatus?.('Check window created successfully', 'success');
+            hostPage.setPageStatus?.('Check window created successfully', 'success');
         }
 
         closeModal();
@@ -399,7 +403,7 @@ async function deleteWindow(windowId) {
         return;
     }
 
-    /** @type {any} */ (window).clearPageStatus?.();
+    hostPage.clearPageStatus?.();
     modalPendingRequests += 1;
 
     try {
@@ -407,7 +411,7 @@ async function deleteWindow(windowId) {
             method: 'DELETE'
         });
         closeModal();
-        /** @type {any} */ (window).setPageStatus?.('Check window deleted successfully', 'success');
+        hostPage.setPageStatus?.('Check window deleted successfully', 'success');
     } catch (error) {
         setModalError(error.message);
     } finally {
