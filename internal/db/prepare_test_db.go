@@ -3,25 +3,29 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"sync/atomic"
 
 	dbschema "kids-checkin/db"
 )
 
-// inMemoryDSN is the DSN for the shared in-memory database tests run against.
-// It carries no parameters of its own: InitDB appends the same
-// _foreign_keys/_busy_timeout/_txlock set production gets, so the test
-// database cannot drift from the real one on connection settings.
-const inMemoryDSN = "file::memory:?cache=shared"
-
 type Cleanup func()
 
-// PrepareTestDB opens the shared in-memory test database and applies the schema
+var testDBSeq atomic.Uint64
+
+// PrepareTestDB opens a fresh in-memory test database and applies the schema
 // snapshot to it.
+//
+// Every call names its own database. A fixed name would share one database
+// across every test in a package (SQLite's shared-cache in-memory URI is
+// process-wide), which makes those tests race on fixtures and rules out
+// t.Parallel. The counter keeps each test isolated without touching disk.
 //
 // This file is deliberately not a _test.go file: PrepareTestDB is called from
 // test helpers in other packages, so it has to be importable from them.
 func PrepareTestDB() (*sql.DB, Cleanup, error) {
-	tempDB, err := InitDB(inMemoryDSN)
+	dsn := fmt.Sprintf("file:test_%d?mode=memory&cache=shared", testDBSeq.Add(1))
+
+	tempDB, err := InitDB(dsn)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open in-memory test database: %w", err)
 	}

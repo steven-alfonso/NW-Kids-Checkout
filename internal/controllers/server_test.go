@@ -49,6 +49,7 @@ func getHomeHTML(t *testing.T, app *fiber.App) string {
 }
 
 func TestHomePageMenu(t *testing.T) {
+	t.Parallel()
 	t.Run("admin sees manual, admin, logout but no login or guest link", func(t *testing.T) {
 		app, _ := setupHomeApp()
 		html := getHomeHTML(t, app)
@@ -87,6 +88,7 @@ func (e *errSessionStore) Reset() error           { return nil }
 func (e *errSessionStore) Delete(id string) error { return nil }
 
 func TestHomePage_SessionErrorReturns500(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	app.Use(recover.New())
 	app.Get("/", homePageHandler(&errSessionStore{}))
@@ -118,6 +120,7 @@ func TestStaticCacheControl(t *testing.T) {
 }
 
 func TestNewServerApp_NoIndexEverywhere(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
@@ -188,6 +191,7 @@ func TestNewServerApp_NoIndexEverywhere(t *testing.T) {
 }
 
 func TestCacheClearingIntegration(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
@@ -283,32 +287,40 @@ func TestCacheClearingIntegration(t *testing.T) {
 }
 
 func TestParseCookieSecure(t *testing.T) {
+	t.Parallel()
 	t.Run("empty defaults to false", func(t *testing.T) {
+		t.Parallel()
 		assert.False(t, parseCookieSecure(""))
 	})
 
 	t.Run("true enables it", func(t *testing.T) {
+		t.Parallel()
 		assert.True(t, parseCookieSecure("true"))
 	})
 
 	t.Run("uppercase true enables it", func(t *testing.T) {
+		t.Parallel()
 		assert.True(t, parseCookieSecure("TRUE"))
 	})
 
 	t.Run("surrounding whitespace is ignored", func(t *testing.T) {
+		t.Parallel()
 		assert.True(t, parseCookieSecure(" true "))
 	})
 
 	t.Run("false stays disabled", func(t *testing.T) {
+		t.Parallel()
 		assert.False(t, parseCookieSecure("false"))
 	})
 
 	t.Run("numeric one is not true", func(t *testing.T) {
+		t.Parallel()
 		assert.False(t, parseCookieSecure("1"))
 	})
 }
 
 func TestNewCookieSecureReadsEnvironmentOnce(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	getenv := func(string) string {
 		calls++
@@ -322,6 +334,7 @@ func TestNewCookieSecureReadsEnvironmentOnce(t *testing.T) {
 }
 
 func TestErrorHandler(t *testing.T) {
+	t.Parallel()
 	newApp := func() *fiber.App {
 		return fiber.New(fiber.Config{ErrorHandler: errorHandler})
 	}
@@ -340,6 +353,7 @@ func TestErrorHandler(t *testing.T) {
 	}
 
 	t.Run("5xx hides the message and returns JSON", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/boom", func(c *fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusInternalServerError, "database exploded")
@@ -353,6 +367,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("5xx with HTML accept still returns JSON", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/boom-html", func(c *fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusInternalServerError, "database exploded")
@@ -366,6 +381,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("4xx keeps the message and returns JSON", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/bad", func(c *fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusBadRequest, "bad input")
@@ -378,6 +394,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("plain error is a generic 500", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/raw", func(c *fiber.Ctx) error {
 			return errors.New("raw")
@@ -390,6 +407,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("unknown path with HTML accept serves the 404 page", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 
 		resp, body := do(t, app, "/missing", "text/html")
@@ -399,6 +417,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("unknown path with .html suffix serves the 404 page without accept", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 
 		resp, body := do(t, app, "/missing.html", "")
@@ -408,6 +427,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("unknown path with JSON accept returns JSON", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 
 		resp, body := do(t, app, "/missing", "application/json")
@@ -418,6 +438,7 @@ func TestErrorHandler(t *testing.T) {
 	})
 
 	t.Run("fiber.ErrNotFound keeps its message as JSON", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/gone", func(c *fiber.Ctx) error {
 			return fiber.ErrNotFound
@@ -485,6 +506,7 @@ func TestErrorHandlerLogsRequestID(t *testing.T) {
 }
 
 func TestShouldSuppressListenError(t *testing.T) {
+	t.Parallel()
 	bindErr := errors.New("failed to listen: address already in use")
 	serveErr := errors.New("accept tcp: too many open files")
 

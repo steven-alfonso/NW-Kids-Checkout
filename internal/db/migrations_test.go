@@ -26,6 +26,7 @@ import (
 // would assert its own literals against itself: it would still pass if the
 // implementation's glob stopped matching, or if its regex were deleted outright.
 func TestLatestMigrationVersion_matchesNewestFile(t *testing.T) {
+	t.Parallel()
 	got, err := db.LatestMigrationVersion()
 	require.NoError(t, err)
 	assert.Regexp(t, `^\d{14}$`, got, "golang-migrate versions are 14-digit timestamps")

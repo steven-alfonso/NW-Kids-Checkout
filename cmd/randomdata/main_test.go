@@ -14,6 +14,7 @@ import (
 // aborts seeding instead of being silently ignored and producing checkins
 // with EventID 0 (FK violation or orphan).
 func Test_seedCheckins_propagatesListEventsError(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)

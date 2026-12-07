@@ -18,6 +18,7 @@ import (
 // Makefile -- the half that actually drifted, and the half that let a run
 // without DB_FILE open a different file than `make db-reset` had written.
 func TestDefaultDBFileMatchesMakefile(t *testing.T) {
+	t.Parallel()
 	mk, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	require.NoError(t, err)
 	// All assignments are checked: make uses last-wins, so checking only the
@@ -41,6 +42,7 @@ func TestDefaultDBFileMatchesMakefile(t *testing.T) {
 // KIDS_CHECKIN_DB_FILE = ...`) would not match the global regex above, so
 // the drift it reintroduces would stay green without this guard.
 func TestDefaultDBFileNoTargetSpecificOverride(t *testing.T) {
+	t.Parallel()
 	mk, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	require.NoError(t, err)
 	targetSpecific := regexp.MustCompile(`(?m)^[^:#\s][^:]*:\s*(?:export\s+)?KIDS_CHECKIN_DB_FILE\s*[:?+]?=`)
@@ -69,6 +71,7 @@ func dbFileLineSetsDBFile(line string) bool {
 // The export form is matched too: godotenv strips a leading "export", so
 // "export DB_FILE=..." would set the variable just as effectively.
 func TestEnvExampleDoesNotPinDBFile(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
 	require.NoError(t, err)
 
@@ -85,6 +88,7 @@ func TestEnvExampleDoesNotPinDBFile(t *testing.T) {
 }
 
 func TestDBFileLineSetsDBFile(t *testing.T) {
+	t.Parallel()
 	assert.False(t, dbFileLineSetsDBFile("db_file=/tmp/other.db"))
 	assert.False(t, dbFileLineSetsDBFile("  db_file = /tmp/other.db"))
 	assert.True(t, dbFileLineSetsDBFile("DB_FILE=/tmp/other.db"))

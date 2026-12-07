@@ -14,6 +14,7 @@ import (
 // embedded fixture before any --force remove, so these prove the check itself
 // rejects the corruptions that would otherwise destroy a good DB and then fail.
 func TestValidateFixtureBytes_rejectsBroken(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, validateFixtureBytes(fixtureJSON))
 
 	var f fixture
@@ -47,6 +48,7 @@ func TestValidateFixtureBytes_rejectsBroken(t *testing.T) {
 // and B parented to A) is rejected. The column has no FK, so without this a
 // cyclic fixture seeds silently and can loop tree rendering.
 func TestValidateFixture_rejectsParentCycle(t *testing.T) {
+	t.Parallel()
 	var f fixture
 	require.NoError(t, json.Unmarshal(fixtureJSON, &f))
 	require.GreaterOrEqual(t, len(f.Locations), 2)

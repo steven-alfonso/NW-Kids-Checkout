@@ -12,6 +12,7 @@ import (
 )
 
 func Test_sqliteRepo_GetEventByID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -38,6 +39,7 @@ func Test_sqliteRepo_GetEventByID(t *testing.T) {
 }
 
 func Test_sqliteRepo_GetEventByPlanningCenterID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -65,6 +67,7 @@ func Test_sqliteRepo_GetEventByPlanningCenterID(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateEvent(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -101,6 +104,7 @@ func Test_sqliteRepo_CreateEvent(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateEvent(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -137,6 +141,7 @@ func Test_sqliteRepo_UpdateEvent(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListEvents_filter_by_AutoFetch(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -176,6 +181,7 @@ func Test_sqliteRepo_ListEvents_filter_by_AutoFetch(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListEvents_filter_by_LocationGroupID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -227,6 +233,7 @@ func Test_sqliteRepo_ListEvents_filter_by_LocationGroupID(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteEvent(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)

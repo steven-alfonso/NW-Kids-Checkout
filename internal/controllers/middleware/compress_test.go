@@ -29,6 +29,7 @@ func gzipDecode(t *testing.T, encoding string, body io.Reader) (string, bool) {
 }
 
 func TestCompress(t *testing.T) {
+	t.Parallel()
 	// Long enough to clear fasthttp's 200-byte floor for compression.
 	payload := strings.Repeat(`{"first_name":"sam","last_name":"alpha"},`, 20)
 
@@ -39,6 +40,7 @@ func TestCompress(t *testing.T) {
 	}
 
 	t.Run("compresses JSON responses", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/data", func(c *fiber.Ctx) error {
 			return c.JSON(fiber.Map{"items": payload})
@@ -57,6 +59,7 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("compresses HTML responses", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/page", func(c *fiber.Ctx) error {
 			c.Type("html")
@@ -73,6 +76,7 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("leaves images alone", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/img/logo.png", func(c *fiber.Ctx) error {
 			c.Type("png")
@@ -90,6 +94,7 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("skips the img static path", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/static/img/NWKids-logo.svg", func(c *fiber.Ctx) error {
 			c.Type("svg")
@@ -107,11 +112,13 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("skips the root-mounted icons", func(t *testing.T) {
+		t.Parallel()
 		// These are served from img/ but registered at the route root, so a
 		// /static/img/ prefix check misses them. Their content type is
 		// application/octet-stream, which fasthttp treats as compressible.
 		for _, path := range []string{"/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"} {
 			t.Run(path, func(t *testing.T) {
+				t.Parallel()
 				app := newApp()
 				// Mirror the real handlers, which call c.Type("image/png") /
 				// c.Type("image/x-icon"). c.Type treats its argument as a file
@@ -139,6 +146,7 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("sends nothing compressed when the client cannot accept it", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/data", func(c *fiber.Ctx) error {
 			return c.JSON(fiber.Map{"items": payload})
@@ -157,6 +165,7 @@ func TestCompress(t *testing.T) {
 	})
 
 	t.Run("a 304 keeps its validator and gains no encoding", func(t *testing.T) {
+		t.Parallel()
 		app := newApp()
 		app.Get("/data", func(c *fiber.Ctx) error {
 			c.Set(fiber.HeaderETag, `W/"abc"`)

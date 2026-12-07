@@ -14,6 +14,7 @@ import (
 )
 
 func TestCreateEventWithLocations_Success(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -37,6 +38,7 @@ func TestCreateEventWithLocations_Success(t *testing.T) {
 }
 
 func TestCreateEventWithLocations_SyncExisting(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -132,6 +134,7 @@ func TestCreateEventWithLocations_SyncExisting(t *testing.T) {
 }
 
 func TestCreateEventWithLocations_SyncExisting_NameConflict(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -167,6 +170,7 @@ func TestCreateEventWithLocations_SyncExisting_NameConflict(t *testing.T) {
 }
 
 func TestCreateEventWithLocations_SyncExisting_DeleteAllLocations(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -210,6 +214,7 @@ func TestCreateEventWithLocations_SyncExisting_DeleteAllLocations(t *testing.T) 
 }
 
 func TestCreateEventWithLocations_AllowsDuplicateNames(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -233,6 +238,7 @@ func TestCreateEventWithLocations_AllowsDuplicateNames(t *testing.T) {
 }
 
 func TestCreateEventWithLocations_SyncExisting_DuplicateNameDeletesByPlanningCenterID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)

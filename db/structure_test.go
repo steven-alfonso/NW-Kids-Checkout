@@ -12,6 +12,7 @@ import (
 )
 
 func TestStructureSQLMatchesMigrations(t *testing.T) {
+	t.Parallel()
 	db, err := sql.Open("sqlite3", "file::memory:?cache=shared")
 	require.NoError(t, err)
 	defer db.Close()
