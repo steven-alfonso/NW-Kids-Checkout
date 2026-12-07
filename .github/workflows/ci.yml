@@ -62,29 +62,6 @@ jobs:
           go env CGO_ENABLED CC
           gcc --version | head -1
 
-      - name: Test
-        run: go test ./...
-
-      - name: Test with the dev build tag
-        run: go test -tags dev ./...
-
-      # -trimpath is here for the same reason the Go version is not pinned in
-      # this file: it tests how the shipped binary is actually built. It needs
-      # its own pass because a plain `go test ./...` cannot see this class of
-      # failure at all.
-      #
-      # These two steps were non-blocking while they were red. They caught a real
-      # bug: TestReadDevAsset could not find dev-assets/preview.js, because
-      # DevAssetsDir trusted runtime.Caller without verifying the result and
-      # -trimpath rewrites that to a module-relative path. DevAssetsDir now
-      # verifies the candidate and falls back to walking up from the working
-      # directory, so these are required again.
-      - name: Test with -trimpath
-        run: go test -trimpath ./...
-
-      - name: Test with -trimpath and the dev build tag
-        run: go test -trimpath -tags dev ./...
-
       # Builds the binary, which is what the release Dockerfile does. Catches a
       # broken //go:embed or an asset pipeline that has fallen behind the
       # classes the templates use.
@@ -95,6 +72,46 @@ jobs:
       # artifact that ships.
       - name: Build
         run: go build -o /dev/null main.go
+
+  # The test variants do not share build artifacts: -trimpath and -tags each
+  # produce a different build, and -trimpath in particular costs a full cold
+  # compile the other passes cannot reuse. A matrix runs each variant on its
+  # own runner, so this check takes as long as the slowest variant instead of
+  # the sum.
+  #
+  # -trimpath is tested for the same reason the Go version is not pinned in
+  # this file: it is how the shipped binary is built, and a plain `go test`
+  # cannot see this class of failure at all. These passes were non-blocking
+  # while they were red; they caught TestReadDevAsset failing under -trimpath,
+  # which is why they are required now.
+  go-test:
+    name: Go test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      # One red variant should not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            args: ./...
+          - name: dev tag
+            args: -tags dev ./...
+          - name: trimpath
+            args: -trimpath ./...
+          - name: trimpath + dev tag
+            args: -trimpath -tags dev ./...
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain and cache key as the Go job.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: go test ${{ matrix.args }}
+        run: go test ${{ matrix.args }}
 
   # gofmt, go vet, and golangci-lint are static checks, so they run in their
   # own job: a formatting or lint failure is a separate check and does not wait
