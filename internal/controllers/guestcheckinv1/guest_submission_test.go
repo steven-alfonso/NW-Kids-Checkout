@@ -54,6 +54,7 @@ func wipeSubmissionTables(t *testing.T, testDB *sql.DB) {
 }
 
 func TestController_CreateSubmission(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -82,6 +83,7 @@ func TestController_CreateSubmission(t *testing.T) {
 }
 
 func TestController_CreateSubmissionContentType(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -113,6 +115,7 @@ func TestController_CreateSubmissionContentType(t *testing.T) {
 }
 
 func TestController_CreateSubmissionRequiresPhoneOrEmail(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -150,6 +153,7 @@ func TestController_CreateSubmissionRequiresPhoneOrEmail(t *testing.T) {
 }
 
 func TestController_CreateSubmissionValidation(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -204,6 +208,7 @@ func TestController_CreateSubmissionValidation(t *testing.T) {
 }
 
 func TestController_ListSubmissionsNamesOnly(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -235,6 +240,7 @@ func TestController_ListSubmissionsNamesOnly(t *testing.T) {
 }
 
 func TestController_AdminListFullDetail(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "admin")
 	wipeSubmissionTables(t, testDB)
 
@@ -266,6 +272,7 @@ func TestController_AdminListFullDetail(t *testing.T) {
 }
 
 func TestController_AdminListPaginated(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "admin")
 	wipeSubmissionTables(t, testDB)
 
@@ -335,6 +342,7 @@ func TestController_AdminListPaginated(t *testing.T) {
 }
 
 func TestController_AdminCanEnterFromPending(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "admin")
 	wipeSubmissionTables(t, testDB)
 
@@ -370,6 +378,7 @@ func TestController_AdminCanEnterFromPending(t *testing.T) {
 }
 
 func TestController_PatchSubmissionStatusNamesOnly(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -400,6 +409,7 @@ func TestController_PatchSubmissionStatusNamesOnly(t *testing.T) {
 }
 
 func TestController_CreateCheckinsFromEntered(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -433,6 +443,7 @@ func TestController_CreateCheckinsFromEntered(t *testing.T) {
 }
 
 func TestController_CreateCheckinsAlreadyExist(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -461,6 +472,7 @@ func TestController_CreateCheckinsAlreadyExist(t *testing.T) {
 }
 
 func TestController_CreateCheckinsNotFound(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -471,6 +483,7 @@ func TestController_CreateCheckinsNotFound(t *testing.T) {
 }
 
 func TestController_PatchSubmissionNotFound(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -495,6 +508,7 @@ func (r *conflictEnteredRepo) UpdateSubmissionStatus(ctx context.Context, public
 }
 
 func TestController_EnteredConflictReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	store := session.New()
 	app.Use(func(c *fiber.Ctx) error {
@@ -523,6 +537,7 @@ func TestController_EnteredConflictReturnsBadRequest(t *testing.T) {
 }
 
 func TestController_InvalidStatusReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "")
 	wipeSubmissionTables(t, testDB)
 
@@ -552,6 +567,7 @@ func TestController_InvalidStatusReturnsBadRequest(t *testing.T) {
 }
 
 func TestController_RequiresAuth(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	store := session.New()
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -628,6 +644,7 @@ func TestController_RequiresAuth(t *testing.T) {
 }
 
 func TestController_AdminRoutesRequireAdminRole(t *testing.T) {
+	t.Parallel()
 	app, _, testDB := setupAuthedApp(t, "") // non-admin role
 	_ = testDB
 

@@ -19,6 +19,7 @@ import (
 )
 
 func TestController_ListLocationsIncludesEventID(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -58,6 +59,7 @@ func TestController_ListLocationsIncludesEventID(t *testing.T) {
 }
 
 func TestController_PatchUpdateLocation(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -177,6 +179,7 @@ func TestController_PatchUpdateLocation(t *testing.T) {
 }
 
 func TestController_PostCreateLocation(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -230,6 +233,7 @@ func TestController_PostCreateLocation(t *testing.T) {
 }
 
 func TestController_GetListLocations(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()

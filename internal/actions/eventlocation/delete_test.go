@@ -14,6 +14,7 @@ import (
 )
 
 func TestDeleteEventWithDependents(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)

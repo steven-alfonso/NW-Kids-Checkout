@@ -27,6 +27,7 @@ import (
 )
 
 func TestController_PatchCheckedOutConfirmed(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -167,6 +168,7 @@ func varyHas(vary, token string) bool {
 }
 
 func TestController_CheckoutsWeb_cacheHeaders(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	NewController(nil, store).RegisterRoutes(app)
 
@@ -184,6 +186,7 @@ func TestController_CheckoutsWeb_cacheHeaders(t *testing.T) {
 }
 
 func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	NewController(nil, store).RegisterRoutes(app)
 
@@ -204,6 +207,7 @@ func TestController_CheckoutsWeb_injectsRuntimeConfig(t *testing.T) {
 }
 
 func Test_buildFilter_location_group_id(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		url    string
@@ -337,6 +341,7 @@ func Test_buildFilter_location_group_id(t *testing.T) {
 }
 
 func Test_checkedOutAfterAllowed(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 	tests := []struct {
@@ -362,6 +367,7 @@ func Test_checkedOutAfterAllowed(t *testing.T) {
 }
 
 func TestController_Checkouts_conditionalPolling(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
@@ -506,6 +512,7 @@ func TestController_Checkouts_conditionalPolling(t *testing.T) {
 // isolation: this is the only test that would notice if the compress
 // middleware stopped being registered in server.go.
 func TestController_Checkouts_compressionIntegration(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	app.Use(middleware.Compress())
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -595,6 +602,7 @@ func TestController_Checkouts_compressionIntegration(t *testing.T) {
 }
 
 func TestController_Checkouts_filter_validation(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
@@ -736,6 +744,7 @@ func TestController_Checkouts_filter_validation(t *testing.T) {
 }
 
 func TestController_Checkouts_location_group_filtering(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err)
@@ -880,6 +889,7 @@ func (e *errSessionStore) Delete(id string) error { return nil }
 // TODO(auth): AuthRequired should handle the error from sessionStore.Get and
 // return a 500 itself, at which point this should assert that body instead.
 func TestCheckouts_SessionStoreFailureDoesNotCrash(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	app.Use(recover.New())
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -896,6 +906,7 @@ func TestCheckouts_SessionStoreFailureDoesNotCrash(t *testing.T) {
 }
 
 func TestController_Checkouts_hotPath(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()

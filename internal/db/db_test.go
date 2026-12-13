@@ -14,6 +14,7 @@ import (
 )
 
 func TestEnsureDSNParam(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		dsn  string
@@ -36,6 +37,7 @@ func TestEnsureDSNParam(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got := ensureDSNParam(tc.dsn, tc.key, tc.val)
 			assert.Equal(t, tc.want, got)
 		})
@@ -43,6 +45,7 @@ func TestEnsureDSNParam(t *testing.T) {
 }
 
 func TestEnsureDSNParam_chainedInjection(t *testing.T) {
+	t.Parallel()
 	// Simulate the InitDB loop. The per-call cases are covered by
 	// TestEnsureDSNParam; what matters here is that an already-present key
 	// survives the chain while the missing ones are still appended in order.
@@ -121,8 +124,10 @@ func TestInitDB_logsAbsolutePath(t *testing.T) {
 // TestInitDB_rejectsBlankDSN covers whitespace as well as empty. "   " is not a
 // usable DSN.
 func TestInitDB_rejectsBlankDSN(t *testing.T) {
+	t.Parallel()
 	for _, dsn := range []string{"", " ", "   ", "\t", "\n"} {
 		t.Run(strconv.Quote(dsn), func(t *testing.T) {
+			t.Parallel()
 			_, err := InitDB(dsn)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "missing database DSN")
