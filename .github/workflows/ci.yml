@@ -34,17 +34,24 @@ jobs:
   # own runner, so this check takes as long as the slowest variant instead of
   # the sum.
   #
-  # -trimpath is tested for the same reason the Go version is not pinned in
-  # this file: it is how the shipped binary is built, and a plain `go test`
-  # cannot see this class of failure at all. These passes were non-blocking
-  # while they were red; they caught TestReadDevAsset failing under -trimpath,
-  # which is why they are required now.
+  # Shortened paths get their own variant because production code that
+  # locates files from its own source location behaves differently there,
+  # and a plain `go test` cannot see that class of failure at all. These
+  # passes were non-blocking while TestReadDevAsset failed under -trimpath;
+  # fixing that bug made them required.
   #
-  # The four variants are not reruns of one test. Two switches vary
-  # independently: the dev tag adds dev-only packages that a plain run
-  # skips entirely, and shortened file paths change how the program locates
-  # its own files at runtime. Each pairing covers ground the others
-  # cannot see, so dropping any one of them drops that coverage.
+  # The three variants are not reruns of one test. Each covers a
+  # configuration that is actually run: standard code is the shipped
+  # configuration and also builds the binary, the dev tag adds dev-only
+  # packages a plain run skips entirely, and shortened paths cover the
+  # source-location lookups in production code.
+  #
+  # There is deliberately no fourth variant combining the dev tag with
+  # shortened paths. No dev-only file locates files from its own source
+  # location today, and neither real configuration combines the two
+  # switches: the shipped binary uses neither, and the dev command runs
+  # with the dev tag only. If a dev-only file ever starts locating files
+  # that way, add that variant back.
   go-test:
     name: Go tests (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -59,8 +66,6 @@ jobs:
             args: -tags dev ./...
           - name: shortened file paths
             args: -trimpath ./...
-          - name: dev-only code with shortened paths
-            args: -trimpath -tags dev ./...
     steps:
       - uses: actions/checkout@v7
 
