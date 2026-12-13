@@ -10,7 +10,7 @@ import (
 
 type Cleanup func()
 
-var testDBSeq atomic.Uint64
+var testDBNameCounter atomic.Uint64
 
 // PrepareTestDB opens a fresh in-memory test database and applies the schema
 // snapshot to it.
@@ -23,7 +23,7 @@ var testDBSeq atomic.Uint64
 // This file is deliberately not a _test.go file: PrepareTestDB is called from
 // test helpers in other packages, so it has to be importable from them.
 func PrepareTestDB() (*sql.DB, Cleanup, error) {
-	dsn := fmt.Sprintf("file:test_%d?mode=memory&cache=shared", testDBSeq.Add(1))
+	dsn := fmt.Sprintf("file:test_%d?mode=memory&cache=shared", testDBNameCounter.Add(1))
 
 	tempDB, err := InitDB(dsn)
 	if err != nil {

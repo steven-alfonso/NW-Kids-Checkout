@@ -1,11 +1,10 @@
 package manualcheckin
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
-	"kids-checkin/internal/db"
+	"kids-checkin/internal/db/testdb"
 
 	"github.com/Masterminds/squirrel"
 	_ "github.com/mattn/go-sqlite3"
@@ -13,19 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-
-	testDB, cleanup, err := db.PrepareTestDB()
-	require.NoError(t, err, "Failed to prepare test DB")
-	t.Cleanup(cleanup)
-
-	return testDB
-}
-
 func Test_sqliteRepo_ListManualCheckins(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
 
@@ -144,7 +133,7 @@ func Test_sqliteRepo_ListManualCheckins(t *testing.T) {
 
 func Test_sqliteRepo_CreateManualCheckin(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -283,12 +272,12 @@ func Test_sqliteRepo_CreateManualCheckin(t *testing.T) {
 
 func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	// One clock reading for both the cutoff and the rows. Reading time.Now()
 	// again inside beforeFn made the 1ms boundary depend on how long the test
 	// took to get there, so a slow run kept the row.
-	reference := time.Now()
+	now := time.Now()
 
 	tests := []struct {
 		name      string
@@ -300,7 +289,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 	}{
 		{
 			name:      "remove older than 1 day",
-			olderThan: reference.Add(-24 * time.Hour),
+			olderThan: now.Add(-24 * time.Hour),
 			expected:  1,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -309,13 +298,13 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "somefirstname1",
 					LastName:     "somelastname1",
-					CheckedOutAt: reference.Add(-24 * time.Hour).Add(-1 * time.Millisecond),
+					CheckedOutAt: now.Add(-24 * time.Hour).Add(-1 * time.Millisecond),
 				})
 				require.NoError(t, err)
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "somefirstname2",
 					LastName:     "somelastname2",
-					CheckedOutAt: reference.Add(-2 * time.Hour),
+					CheckedOutAt: now.Add(-2 * time.Hour),
 				})
 				require.NoError(t, err)
 			},
@@ -328,7 +317,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 		},
 		{
 			name:      "keeps a checkin exactly at the cutoff",
-			olderThan: reference.Add(-24 * time.Hour),
+			olderThan: now.Add(-24 * time.Hour),
 			expected:  0,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -337,7 +326,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "boundary",
 					LastName:     "checkin",
-					CheckedOutAt: reference.Add(-24 * time.Hour),
+					CheckedOutAt: now.Add(-24 * time.Hour),
 				})
 				require.NoError(t, err)
 			},
@@ -350,7 +339,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 		},
 		{
 			name:      "older than in the future",
-			olderThan: reference.Add(2 * time.Hour),
+			olderThan: now.Add(2 * time.Hour),
 			expected:  0,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -359,7 +348,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 				_, err = s.CreateManualCheckin(t.Context(), ManualCheckin{
 					FirstName:    "future",
 					LastName:     "checkin",
-					CheckedOutAt: reference.Add(-10 * time.Minute),
+					CheckedOutAt: now.Add(-10 * time.Minute),
 				})
 				require.NoError(t, err)
 			},
@@ -393,7 +382,7 @@ func Test_sqliteRepo_RemoveOldManualCheckins(t *testing.T) {
 
 func Test_sqliteRepo_SetManualCheckedOutAt(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -429,7 +418,7 @@ func Test_sqliteRepo_SetManualCheckedOutAt(t *testing.T) {
 
 func Test_sqliteRepo_SetManualCheckedOutConfirmedAt(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -456,7 +445,7 @@ func Test_sqliteRepo_SetManualCheckedOutConfirmedAt(t *testing.T) {
 
 func Test_sqliteRepo_CreateManualCheckinWithChildID(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
 	_, err = squirrel.Delete("children").RunWith(testDB).ExecContext(t.Context())
@@ -492,7 +481,7 @@ func Test_sqliteRepo_CreateManualCheckinWithChildID(t *testing.T) {
 
 func Test_sqliteRepo_CreateManualCheckin_GarbageChildID(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	_, err := squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
 	_, err = squirrel.Delete("children").RunWith(testDB).ExecContext(t.Context())

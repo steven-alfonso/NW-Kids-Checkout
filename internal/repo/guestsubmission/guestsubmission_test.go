@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"kids-checkin/internal/db"
+	"kids-checkin/internal/db/testdb"
 	"kids-checkin/internal/repo"
 
 	"github.com/Masterminds/squirrel"
@@ -14,16 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func newTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-
-	testDB, cleanup, err := db.PrepareTestDB()
-	require.NoError(t, err, "Failed to prepare test DB")
-	t.Cleanup(cleanup)
-
-	return testDB
-}
 
 func wipeAll(t *testing.T, testDB *sql.DB) {
 	_, err := squirrel.Delete("guest_submissions").RunWith(testDB).ExecContext(t.Context())
@@ -38,7 +28,7 @@ func wipeAll(t *testing.T, testDB *sql.DB) {
 
 func Test_sqliteRepo_CreateSubmission(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -71,7 +61,7 @@ func Test_sqliteRepo_CreateSubmission(t *testing.T) {
 
 func Test_sqliteRepo_ListSubmissions(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -218,7 +208,7 @@ func Test_sqliteRepo_ListSubmissions(t *testing.T) {
 
 func Test_sqliteRepo_ListSubmissions_Pagination(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -268,7 +258,7 @@ func Test_sqliteRepo_ListSubmissions_Pagination(t *testing.T) {
 
 func Test_sqliteRepo_CountSubmissions(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -316,7 +306,7 @@ func Test_sqliteRepo_CountSubmissions(t *testing.T) {
 
 func Test_sqliteRepo_UpdateSubmissionStatus(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -383,7 +373,7 @@ func Test_sqliteRepo_UpdateSubmissionStatus(t *testing.T) {
 
 func Test_sqliteRepo_CreateSubmission_AutoCreatesManualCheckins(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -419,7 +409,7 @@ func Test_sqliteRepo_CreateSubmission_AutoCreatesManualCheckins(t *testing.T) {
 
 func Test_sqliteRepo_CreateManualCheckins(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -473,7 +463,7 @@ func Test_sqliteRepo_CreateManualCheckins(t *testing.T) {
 
 func Test_sqliteRepo_CreateManualCheckins_PartialCoverage(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -541,7 +531,7 @@ func Test_sqliteRepo_CreateManualCheckins_PartialCoverage(t *testing.T) {
 
 func Test_sqliteRepo_ListSubmissions_WithoutManualCheckins_PartialAfterCleanup(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
@@ -592,7 +582,7 @@ func Test_sqliteRepo_ListSubmissions_WithoutManualCheckins_PartialAfterCleanup(t
 
 func Test_sqliteRepo_CreateSubmission_ErrorBranches(t *testing.T) {
 	t.Parallel()
-	testDB := newTestDB(t)
+	testDB := testdb.NewTestDB(t)
 	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
