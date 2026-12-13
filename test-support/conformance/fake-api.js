@@ -12,6 +12,8 @@ export function createState(overrides = {}) {
     checkoutsStatus: 200,
     ignoreLimit: false,
     nextPollFailure: null,
+    offline: false,
+    pollGate: null,
     confirmStatus: 204,
     applyConfirmations: true,
     confirmGate: null,
@@ -101,6 +103,11 @@ export async function installFakeApi(page, initialState = createState()) {
       headers: request.headers()
     });
 
+    if (state.offline) {
+      await route.abort('failed');
+      return;
+    }
+
     if (path === '/v1/location_groups') {
       if (state.groupsGate) await state.groupsGate();
       if (state.groupsStatus !== 200) {
@@ -120,6 +127,8 @@ export async function installFakeApi(page, initialState = createState()) {
     }
 
     if (path === '/v1/checkins/checkouts') {
+      if (state.pollGate) await state.pollGate();
+
       if (state.checkoutsStatus !== 200) {
         await route.fulfill({
           status: state.checkoutsStatus,
@@ -249,6 +258,20 @@ export async function installFakeApi(page, initialState = createState()) {
     },
     failNextPoll(mode = 'http') {
       state.nextPollFailure = mode;
+    },
+    setOffline(value) {
+      state.offline = value;
+    },
+    holdPolls() {
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      state.pollGate = () => gate;
+      return () => {
+        state.pollGate = null;
+        release();
+      };
     },
     setConfirmStatus(status) {
       state.confirmStatus = status;
