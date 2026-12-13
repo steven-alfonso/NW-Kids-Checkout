@@ -83,14 +83,17 @@ func TestPreviewJSIsNotEmbedded(t *testing.T) {
 // candidate resolves against the working directory and points at nothing. TestReadDevAsset
 // is the only thing that catches this, and only when someone runs -trimpath --
 // without this test the verification can be dropped and go green on a normal build.
+//
+// This test cannot be parallel: the walk-up subtest moves into its fake tree
+// with t.Chdir, and Chdir changes the working directory for the whole process.
 func TestResolveDevAssetsDir(t *testing.T) {
-	t.Parallel()
 	// makeRepo lays out <root>/internal/web/dev-assets and returns root.
 	makeRepo := func(t *testing.T, assets bool) string {
 		t.Helper()
 		root := t.TempDir()
 		if assets {
 			require.NoError(t, os.MkdirAll(filepath.Join(root, devAssetsRelative), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(root, devAssetsRelative, "preview.js"), []byte("// fake asset"), 0o644))
 		} else {
 			require.NoError(t, os.MkdirAll(filepath.Join(root, "internal", "web"), 0o755))
 		}
@@ -101,6 +104,7 @@ func TestResolveDevAssetsDir(t *testing.T) {
 		root := makeRepo(t, true)
 		nested := filepath.Join(root, "internal", "web", "static")
 		require.NoError(t, os.MkdirAll(nested, 0o755))
+		t.Chdir(nested)
 
 		got := resolveDevAssetsDir()
 		assertResolvesTo(t, root, got)
