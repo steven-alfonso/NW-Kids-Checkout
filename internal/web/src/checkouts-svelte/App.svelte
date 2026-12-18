@@ -4,7 +4,7 @@
     import OverdueSheet from './components/OverdueSheet.svelte';
     import { searchPanel } from './actions/search-panel.js';
     import { normalizeCheckoutsResponse } from './lib/api.js';
-    import { compareByCheckoutId, getChildId, getChildKey } from './lib/identity.js';
+    import { compareByCheckoutId, getChildId, getChildKey, reconcileChildren } from './lib/identity.js';
     import { getLocationGroupColor } from './lib/groups.js';
     import { readSelection, selectionHasFilter, allGroupsSelected } from './lib/selection.js';
     import {
@@ -83,25 +83,29 @@
     const selection = $derived(readSelection(urlSearch, locationGroups));
     const hasGroupFilter = $derived(selectionHasFilter(selection));
 
-    const liveOverdue = $derived.by(() => {
+    // Count without building and sorting the row list. The badge is visible
+    // every tick; only the open drawer needs the rows.
+    const overdueCount = $derived.by(() => {
         const now = nowMs;
-        return childrenData
-            .filter(
-                (child) =>
-                    child.checked_out_at_ms &&
-                    !isChildConfirmed(child) &&
-                    isOverdueAt(child.checked_out_at_ms, now)
-            )
-            .sort(
-                (a, b) =>
-                    b.checked_out_at_ms - a.checked_out_at_ms ||
-                    compareByCheckoutId(a, b)
-            );
+        let count = 0;
+        for (const child of childrenData) {
+            if (!child.checked_out_at_ms) continue;
+            if (isChildConfirmed(child)) continue;
+            if (isOverdueAt(child.checked_out_at_ms, now)) count += 1;
+        }
+        return count;
     });
-    // A failed poll clears childrenData, so this reaches zero immediately.
-    // Vanilla hid the badge on the next 1s tick instead; the difference is
-    // under one second and is not covered by the conformance contract.
-    const overdueCount = $derived(liveOverdue.length);
+
+    function getLiveOverdue(now = Date.now()) {
+        // childrenData is already ordered newest-first, so filtering preserves
+        // the drawer order without sorting.
+        return childrenData.filter(
+            (child) =>
+                child.checked_out_at_ms &&
+                !isChildConfirmed(child) &&
+                isOverdueAt(child.checked_out_at_ms, now)
+        );
+    }
 
     const visibleChildren = $derived.by(() => {
         let children = childrenData;
@@ -154,10 +158,28 @@
         const childId = getChildId(child);
         if (!childId) return Boolean(child.checked_out_confirmed_at);
         const entry = overrides[childId];
-        if (entry && nowMs - entry.timestamp <= CONFIRM_OVERRIDE_TTL_MS) {
+        if (entry && Date.now() - entry.timestamp <= CONFIRM_OVERRIDE_TTL_MS) {
             return Boolean(entry.confirmed);
         }
         return Boolean(child.checked_out_confirmed_at);
+    }
+
+    function pruneOverrides() {
+        const entries = Object.entries(overrides);
+        if (entries.length === 0) return;
+        const now = Date.now();
+        let next = overrides;
+        let changed = false;
+        for (const [childId, entry] of entries) {
+            if (now - entry.timestamp > CONFIRM_OVERRIDE_TTL_MS) {
+                if (!changed) {
+                    next = { ...overrides };
+                    changed = true;
+                }
+                delete next[childId];
+            }
+        }
+        if (changed) overrides = next;
     }
 
     function setOverride(childId, confirmed) {
@@ -224,19 +246,14 @@
     }
 
     function updateSheetCount() {
-        if (sheetOpen && !pollFailed) sheetCount = liveOverdue.length;
+        if (sheetOpen && !pollFailed) sheetCount = overdueCount;
     }
 
     function syncSheetFromChildren() {
         if (!sheetOpen || pollFailed) return;
         sheetItems = childrenData
-            .filter((child) => sheetSnapshotIds.has(getChildId(child)))
-            .sort(
-                (a, b) =>
-                    (b.checked_out_at_ms ?? 0) - (a.checked_out_at_ms ?? 0) ||
-                    compareByCheckoutId(a, b)
-            );
-        sheetCount = liveOverdue.length;
+            .filter((child) => sheetSnapshotIds.has(getChildId(child)));
+        sheetCount = overdueCount;
     }
 
     // An invalid limit is replaced for the poll and the page offers to fix the
@@ -329,7 +346,7 @@
                         compareByCheckoutId(a, b)
                 );
 
-            childrenData = combined;
+            childrenData = reconcileChildren(childrenData, combined);
             pollFailed = false;
             loaded = true;
 
@@ -572,6 +589,7 @@
         // Safari/iOS do not focus a button on a pointer tap, so activeElement
         // can still be <body>; the clicked element is the reliable trigger.
         returnFocus = event?.currentTarget || document.activeElement;
+        const liveOverdue = getLiveOverdue();
         sheetSnapshotIds = new Set(liveOverdue.map(getChildId).filter(Boolean));
         sheetItems = [...liveOverdue];
         sheetCount = liveOverdue.length;
@@ -707,6 +725,7 @@
         pollFailed = false;
         knownChildIds = new Set(childrenData.map(getChildId).filter(Boolean));
         if (sheetOpen) {
+            const liveOverdue = getLiveOverdue();
             sheetSnapshotIds = new Set(liveOverdue.map(getChildId).filter(Boolean));
             sheetItems = [...liveOverdue];
             sheetCount = liveOverdue.length;
@@ -763,11 +782,10 @@
     }
 
     onMount(() => {
-        syncSheetViewport({ lift: false });
-
         const pollTimer = setInterval(fetchChildrenData, 3000);
         const clockTimer = setInterval(() => {
             nowMs = Date.now();
+            pruneOverrides();
             updateSheetCount();
         }, 1000);
 

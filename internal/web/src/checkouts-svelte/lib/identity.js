@@ -28,6 +28,42 @@ export function getChildKey(child) {
     ].join(':');
 }
 
+// Compare rendered fields directly instead of allocating temporary signatures.
+export function sameChildFields(a, b) {
+    return (
+        (a.source || '') === (b.source || '') &&
+        (a.planning_center_id || '') === (b.planning_center_id || '') &&
+        (a.public_id || '') === (b.public_id || '') &&
+        (a.checked_out_at || '') === (b.checked_out_at || '') &&
+        (a.checked_out_at_ms ?? '') === (b.checked_out_at_ms ?? '') &&
+        (a.checked_out_confirmed_at || '') === (b.checked_out_confirmed_at || '') &&
+        (a.first_name || '') === (b.first_name || '') &&
+        (a.last_name || '') === (b.last_name || '') &&
+        (a.security_code || '') === (b.security_code || '') &&
+        (a.location_group_id != null ? String(a.location_group_id) : '') ===
+            (b.location_group_id != null ? String(b.location_group_id) : '')
+    );
+}
+
+// Reuse unchanged row objects across polls so keyed rows and their derived
+// values do not invalidate when only one child changed.
+export function reconcileChildren(previous, next) {
+    if (previous.length === 0) return next;
+    const previousById = new Map();
+    previous.forEach((child) => {
+        const childId = getChildId(child);
+        if (childId) previousById.set(childId, child);
+    });
+    let changed = previous.length !== next.length;
+    const merged = next.map((child, index) => {
+        const old = previousById.get(getChildId(child));
+        const value = old && sameChildFields(old, child) ? old : child;
+        if (value !== previous[index]) changed = true;
+        return value;
+    });
+    return changed ? merged : previous;
+}
+
 // Total ordering for checkouts: recency first, stable child id as tiebreaker.
 // Ties are common (second-precision timestamps), so without the tiebreaker the
 // order follows whatever row order the API happened to return.

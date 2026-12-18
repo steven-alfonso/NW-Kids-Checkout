@@ -10,9 +10,6 @@
     const name = $derived(
         `${child.first_name || ''} ${child.last_name || ''}`.trim()
     );
-    const code = $derived(
-        child.source === 'manual' ? '---' : child.security_code || '----'
-    );
     const barColor = $derived(getLocationGroupColor(child.location_group_id));
     const groupLabel = $derived(overdueGroupLabel(child, locationGroups));
 </script>
@@ -29,7 +26,7 @@
                 style={`background-color:${barColor}`}
             ></span>
             <span class="text-xs font-medium text-slate-600">{groupLabel}</span>
-            <TimePill {child} {nowMs} {confirmed} variant="overdue" />
+            <TimePill {child} {childId} {nowMs} {confirmed} variant="overdue" />
         </div>
         <div class="font-bold text-gray-800 text-lg leading-tight">
             {name}{#if child.source === 'manual'}<img
@@ -39,7 +36,9 @@
                 />{/if}
         </div>
         <div class="flex justify-between items-center">
-            <div class="text-black text-base">{code}</div>
+            <div class="text-black text-base">
+                {child.source === 'manual' ? '---' : child.security_code || '----'}
+            </div>
             <ConfirmControl
                 {child}
                 {confirmed}

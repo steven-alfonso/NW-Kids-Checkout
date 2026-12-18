@@ -1,17 +1,22 @@
 <script>
-    import ConfirmControl from './ConfirmControl.svelte';
-    import TimePill from './TimePill.svelte';
     import { getLocationGroupColor } from '../lib/groups.js';
+    import { getChildId } from '../lib/identity.js';
+    import { minutesAgoLabel, timePillClass, timePillClasses } from '../lib/time.js';
 
     let { child, nowMs, confirmed, flash = false, onRequestConfirm } = $props();
 
     const name = $derived(
         `${child.first_name || ''} ${child.last_name || ''}`.trim()
     );
-    const code = $derived(
-        child.source === 'manual' ? '---' : child.security_code || '----'
-    );
-    const barColor = $derived(getLocationGroupColor(child.location_group_id));
+    const childId = $derived(getChildId(child));
+    const checkedOutAtMs = $derived(child.checked_out_at_ms ?? 0);
+
+    function handleChange(event) {
+        const input = event.currentTarget;
+        if (!onRequestConfirm(child, input.checked)) {
+            input.checked = confirmed;
+        }
+    }
 </script>
 
 <div
@@ -20,7 +25,7 @@
 >
     <div
         class="rounded-l-lg"
-        style={`background-color:${barColor}; width:6px; flex-shrink:0`}
+        style={`background-color:${getLocationGroupColor(child.location_group_id)}; width:6px; flex-shrink:0`}
         aria-hidden="true"
     ></div>
     <div class="flex-1 py-2.5 px-4 flex flex-col justify-center">
@@ -33,16 +38,36 @@
         </div>
         <div class="flex justify-between items-center">
             <div class="text-black text-xl">
-                {code}
+                {child.source === 'manual' ? '---' : child.security_code || '----'}
             </div>
             <div class="flex items-center gap-3">
-                <TimePill {child} {nowMs} {confirmed} variant="main" />
-                <ConfirmControl
-                    {child}
-                    {confirmed}
-                    variant="main"
-                    {onRequestConfirm}
-                />
+                <span
+                    class={timePillClasses('main', timePillClass(checkedOutAtMs, confirmed, nowMs))}
+                    data-child-id={childId}
+                >{minutesAgoLabel(checkedOutAtMs, nowMs)}</span>
+                <label
+                    class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none"
+                    data-confirmed-label
+                    data-confirmed-state={confirmed ? 'confirmed' : 'unconfirmed'}
+                >
+                    <input
+                        type="checkbox"
+                        class="sr-only child-confirmed-checkbox"
+                        aria-label={`Mark ${name} as confirmed`}
+                        data-child-id={childId}
+                        data-planning-center-id={child.planning_center_id || ''}
+                        data-public-id={child.public_id || ''}
+                        data-source={child.source || ''}
+                        checked={confirmed}
+                        onchange={handleChange}
+                    />
+                    <img
+                        src="/static/img/confirmed-checkbox.svg"
+                        alt=""
+                        class="h-10 w-10 block"
+                        data-confirmed-icon
+                    />
+                </label>
             </div>
         </div>
     </div>
