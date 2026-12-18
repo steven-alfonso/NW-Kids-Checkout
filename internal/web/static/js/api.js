@@ -33,7 +33,7 @@ async function readJsonResponse(response) {
     let errorData = {};
     try {
       errorData = await response.json();
-    } catch (e) {
+    } catch {
       // Not JSON, continue with empty object
     }
 
@@ -269,7 +269,7 @@ function resolveLimit(value, config = globalThis.NWKidsConfig) {
     return { limit: null, suggested: null };
   }
 
-  const max = Math.floor(Number(config.maxLimit));
+  const max = Math.floor(Number(/** @type {any} */ (config).maxLimit));
   const hasMax = Number.isFinite(max) && max > 0;
   const fallbackLimit = defaultLimit(config);
   const parsed = /^[+-]?\d+$/.test(value) ? Number(value) : NaN;
@@ -300,11 +300,12 @@ if (typeof globalThis !== "undefined") {
 }
 
 if (typeof window !== "undefined") {
-  window.NWKidsApi = globalThis.NWKidsApi;
-  window.fetchJson = globalThis.NWKidsApi.fetchJson;
-  window.fetchJsonWithETag = globalThis.NWKidsApi.fetchJsonWithETag;
-  window.SessionExpiredError = globalThis.NWKidsApi.SessionExpiredError;
-  window.safeCheckedOutAfter = globalThis.NWKidsApi.safeCheckedOutAfter;
+  const win = /** @type {any} */ (window);
+  win.NWKidsApi = globalThis.NWKidsApi;
+  win.fetchJson = globalThis.NWKidsApi.fetchJson;
+  win.fetchJsonWithETag = globalThis.NWKidsApi.fetchJsonWithETag;
+  win.SessionExpiredError = globalThis.NWKidsApi.SessionExpiredError;
+  win.safeCheckedOutAfter = globalThis.NWKidsApi.safeCheckedOutAfter;
 }
 
 // Export for Node.js/test usage

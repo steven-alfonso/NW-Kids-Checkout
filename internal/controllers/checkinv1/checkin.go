@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/url"
 	"os"
 	"sort"
@@ -68,7 +67,7 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/checkouts", authRequired, controller.Checkouts)
-	app.Patch("/v1/checkins/:planning_center_id/checked_out_confirmed", authRequired, controller.PatchCheckedOutConfirmed)
+	app.Patch("/v1/checkins/:planning_center_id/checked_out_confirmed", authRequired, middleware.RequireJSON(), controller.PatchCheckedOutConfirmed)
 }
 
 func (controller *Controller) Checkouts(c *fiber.Ctx) error {
@@ -207,15 +206,6 @@ func (controller *Controller) PatchCheckedOutConfirmed(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "planning_center_id is required")
 	}
 
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-
 	type confirmedPayload struct {
 		Confirmed *bool `json:"confirmed"`
 	}
@@ -345,9 +335,12 @@ func buildFilter(c *fiber.Ctx) (checkin.Filter, error) {
 func parseLocationGroupIDs(c *fiber.Ctx) ([]int64, error) {
 	var ids []int64
 	var parseErr error
-	c.Request().URI().QueryArgs().VisitAll(func(key, value []byte) {
-		if parseErr != nil || string(key) != "location_group_id" {
-			return
+	for key, value := range c.Request().URI().QueryArgs().All() {
+		if parseErr != nil {
+			break
+		}
+		if string(key) != "location_group_id" {
+			continue
 		}
 		for part := range strings.SplitSeq(string(value), ",") {
 			part = strings.TrimSpace(part)
@@ -357,17 +350,17 @@ func parseLocationGroupIDs(c *fiber.Ctx) ([]int64, error) {
 			parsed, err := strconv.ParseInt(part, 10, 64)
 			if err != nil {
 				parseErr = errors.New("cannot parse location_group_id")
-				return
+				break
 			}
 			if parsed < 0 {
 				parseErr = errors.New("location_group_id must be positive")
-				return
+				break
 			}
 			if parsed > 0 {
 				ids = append(ids, parsed)
 			}
 		}
-	})
+	}
 	return ids, parseErr
 }
 

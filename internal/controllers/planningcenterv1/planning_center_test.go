@@ -64,6 +64,7 @@ func setupAuthedApp() (*fiber.App, *session.Store) {
 }
 
 func TestController_GetEvents_WithCursor(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	paginationStore := newMemoryPaginationStore()
 
@@ -97,6 +98,7 @@ func TestController_GetEvents_WithCursor(t *testing.T) {
 }
 
 func TestController_GetEvents_NewCursor(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	paginationStore := newMemoryPaginationStore()
 
@@ -134,6 +136,7 @@ func TestController_GetEvents_NewCursor(t *testing.T) {
 }
 
 func TestController_GetEvents_InvalidCursor(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	paginationStore := newMemoryPaginationStore()
 
@@ -148,6 +151,7 @@ func TestController_GetEvents_InvalidCursor(t *testing.T) {
 }
 
 func TestController_GetLocationsForEvent(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 	paginationStore := newMemoryPaginationStore()
 

@@ -46,7 +46,7 @@ function setupKebabMenu() {
         if (menu.classList.contains("hidden")) {
             return;
         }
-        if (!menu.contains(event.target)) {
+        if (!menu.contains(/** @type {Node} */ (event.target))) {
             closeMenu();
         }
     });
@@ -70,9 +70,10 @@ if (typeof globalThis !== "undefined") {
 }
 
 if (typeof window !== "undefined") {
-    window.NWKidsKebabMenu = globalThis.NWKidsKebabMenu;
-    window.setupKebabMenu = setupKebabMenu;
-    window.initKebabMenu = initKebabMenu;
+    const win = /** @type {any} */ (window);
+    win.NWKidsKebabMenu = globalThis.NWKidsKebabMenu;
+    win.setupKebabMenu = setupKebabMenu;
+    win.initKebabMenu = initKebabMenu;
 }
 
 if (typeof module !== "undefined" && module.exports) {

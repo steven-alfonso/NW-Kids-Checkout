@@ -7,6 +7,9 @@
 //
 // The page owns its state; this helper only signals it. The page dynamically
 // imports the dev-only fixture and renders it.
+//
+// Global dev helper: called from the browser console and from preview.test.js.
+// oxlint-disable-next-line no-unused-vars
 function loadPreviewData() {
     window.dispatchEvent(new CustomEvent('checkouts-preview'));
 }

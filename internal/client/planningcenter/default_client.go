@@ -225,7 +225,8 @@ func (client *defaultClient) GetCheckoutsForEvent(ctx context.Context, eventID s
 				if errors.Is(err, context.DeadlineExceeded) {
 					return &TimeoutError{Err: err}
 				}
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+				var netErr net.Error
+				if errors.As(err, &netErr) && netErr.Timeout() {
 					return &TimeoutError{Err: err}
 				}
 				return err

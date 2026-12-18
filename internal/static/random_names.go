@@ -3,11 +3,11 @@ package static
 import "math/rand"
 
 func RandomFirstName() string {
-	return firstNames[rand.Intn(len(firstNames))]
+	return firstNames[rand.Intn(len(firstNames))] //nolint:gosec // demo names, not a security boundary.
 }
 
 func RandomLastName() string {
-	return lastNames[rand.Intn(len(lastNames))]
+	return lastNames[rand.Intn(len(lastNames))] //nolint:gosec // demo names, not a security boundary.
 }
 
 var firstNames = []string{

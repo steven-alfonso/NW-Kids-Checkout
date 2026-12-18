@@ -52,38 +52,20 @@ func NewRepo(db repo.DBTX) Repo {
 }
 
 func (r *sqliteRepo) GetEventByID(ctx context.Context, id int64) (Event, error) {
-	builder := squirrel.
-		Select("id", "name", "planning_center_id", "auto_fetch", "last_checked_out_time", "location_group_id").
-		From("events").
-		Where(squirrel.Eq{"id": id}).
-		Limit(1).
-		RunWith(r.db)
-
-	var event Event
-	var lastCheckedOutSQL sql.NullTime
-	var locationGroupIDSQL sql.NullInt64
-	err := builder.QueryRowContext(ctx).Scan(&event.ID, &event.Name, &event.PlanningCenterID, &event.AutoFetch, &lastCheckedOutSQL, &locationGroupIDSQL)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Event{}, repo.ErrNotFound
-		}
-		return Event{}, fmt.Errorf("querying event: %w", err)
-	}
-	if lastCheckedOutSQL.Valid {
-		event.LastCheckedOutTime = lastCheckedOutSQL.Time
-	}
-	if locationGroupIDSQL.Valid {
-		event.LocationGroupID = &locationGroupIDSQL.Int64
-	}
-
-	return event, nil
+	return r.getEvent(ctx, squirrel.Eq{"id": id})
 }
 
 func (r *sqliteRepo) GetEventByPlanningCenterID(ctx context.Context, planningCenterID string) (Event, error) {
+	return r.getEvent(ctx, squirrel.Eq{"planning_center_id": planningCenterID})
+}
+
+// getEvent centralizes the select list and scan order. Both lookups must see
+// the same columns in the same order, or a scan can silently shift fields.
+func (r *sqliteRepo) getEvent(ctx context.Context, where squirrel.Eq) (Event, error) {
 	builder := squirrel.
 		Select("id", "name", "planning_center_id", "auto_fetch", "last_checked_out_time", "location_group_id").
 		From("events").
-		Where(squirrel.Eq{"planning_center_id": planningCenterID}).
+		Where(where).
 		Limit(1).
 		RunWith(r.db)
 

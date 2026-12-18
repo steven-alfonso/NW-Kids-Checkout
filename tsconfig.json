@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+    "strict": false,
+    "types": []
+  },
+  "include": [
+    "internal/web/static/js/**/*.js"
+  ],
+  "exclude": [
+    "internal/web/static/js/**/__tests__/**",
+    "internal/web/static/js/**/*.test.js",
+    "internal/web/static/js/**/*.min.js"
+  ]
+}
