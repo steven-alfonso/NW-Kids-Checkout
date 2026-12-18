@@ -2,13 +2,11 @@ package checkin
 
 import (
 	"database/sql"
-	"log"
-	"os"
 	"testing"
 	"time"
 
 	dbschema "kids-checkin/db"
-	"kids-checkin/internal/db"
+	"kids-checkin/internal/db/testdb"
 	"kids-checkin/internal/repo"
 
 	"github.com/Masterminds/squirrel"
@@ -17,21 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var testDB *sql.DB
-
-func TestMain(m *testing.M) {
-	tDB, cleanup, err := db.PrepareTestDB()
-	if err != nil {
-		log.Fatalf("Failed to prepare test DB: %v", err)
-	}
-	testDB = tDB
-
-	code := m.Run()
-	cleanup()
-	os.Exit(code)
-}
-
 func Test_sqliteRepo_ListCheckins(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
 	_, err = squirrel.Delete("locations").RunWith(testDB).ExecContext(t.Context())
@@ -201,6 +187,8 @@ func Test_sqliteRepo_ListCheckins(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckin(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -274,6 +262,8 @@ func Test_sqliteRepo_CreateCheckin(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckin_ConflictUpdatesCheckedOutAt(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -314,6 +304,8 @@ func Test_sqliteRepo_CreateCheckin_ConflictUpdatesCheckedOutAt(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckin_ConflictPreservesFetchedAt(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -356,6 +348,8 @@ func Test_sqliteRepo_CreateCheckin_ConflictPreservesFetchedAt(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckin_ConflictBackfillsFetchedAt(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -399,6 +393,8 @@ func Test_sqliteRepo_CreateCheckin_ConflictBackfillsFetchedAt(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateCheckin_ConflictPreservesExistingEventIDWhenUnset(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -437,7 +433,14 @@ func Test_sqliteRepo_CreateCheckin_ConflictPreservesExistingEventIDWhenUnset(t *
 }
 
 func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
+
+	// One clock reading for both the cutoff and the rows, matching the
+	// manualcheckin twin. Reading time.Now() again inside beforeFn made the
+	// 1ms boundary depend on how long the test took to get there.
+	now := time.Now()
 
 	tests := []struct {
 		name      string
@@ -449,7 +452,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 	}{
 		{
 			name:      "remove older than 1 day",
-			olderThan: time.Now().Add(-24 * time.Hour),
+			olderThan: now.Add(-24 * time.Hour),
 			expected:  1,
 			expectErr: false,
 			beforeFn: func(t *testing.T) {
@@ -461,7 +464,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 					FirstName:        "somefirstname1",
 					LastName:         "somelastname1",
 					SecurityCode:     "ABC123",
-					CheckedOutAt:     time.Now().Add(-24 * time.Hour).Add(-1 * time.Millisecond),
+					CheckedOutAt:     now.Add(-24 * time.Hour).Add(-1 * time.Millisecond),
 				})
 				require.NoError(t, err)
 				_, err = s.CreateCheckin(t.Context(), Checkin{
@@ -470,7 +473,7 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 					FirstName:        "somefirstname2",
 					LastName:         "somelastname2",
 					SecurityCode:     "321CBA",
-					CheckedOutAt:     time.Now().Add(-2 * time.Hour),
+					CheckedOutAt:     now.Add(-2 * time.Hour),
 				})
 				require.NoError(t, err)
 			},
@@ -528,6 +531,8 @@ func Test_sqliteRepo_RemoveOldCheckins(t *testing.T) {
 }
 
 func Test_sqliteRepo_SetCheckedOutConfirmedAt(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -555,6 +560,8 @@ func Test_sqliteRepo_SetCheckedOutConfirmedAt(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteCheckin(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -580,6 +587,8 @@ func Test_sqliteRepo_DeleteCheckin(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListCheckins_filter_by_EventID(t *testing.T) {
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
 	s := NewRepo(testDB)
 	_, err := squirrel.Delete("checkins").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
@@ -611,6 +620,7 @@ func Test_sqliteRepo_ListCheckins_filter_by_EventID(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListCheckins_includes_location_group_id(t *testing.T) {
+	t.Parallel()
 	tDB, err := sql.Open("sqlite3", ":memory:")
 	require.NoError(t, err)
 	execSchema(t, tDB)
@@ -666,6 +676,7 @@ func Test_sqliteRepo_ListCheckins_includes_location_group_id(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListCheckins_filter_by_multiple_location_group_ids(t *testing.T) {
+	t.Parallel()
 	tDB, err := sql.Open("sqlite3", ":memory:")
 	require.NoError(t, err)
 	execSchema(t, tDB)

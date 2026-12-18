@@ -126,9 +126,6 @@ async function main() {
   const tabDaily = document.getElementById('tab-daily');
   const tabLatency = document.getElementById('tab-fetch-latency');
   const tabGuest = document.getElementById('tab-guest');
-  const viewDaily = document.getElementById('view-daily');
-  const viewLatency = document.getElementById('view-fetch-latency');
-  const viewGuest = document.getElementById('view-guest');
 
   const setActiveTab = (name) => {
     const tabs = [

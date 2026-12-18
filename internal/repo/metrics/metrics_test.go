@@ -87,6 +87,7 @@ func findMetric(t *testing.T, daily []DailyMetric, eventName string) DailyMetric
 }
 
 func Test_sqliteRepo_ListDailyMetrics_confirmed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOut := time.Now().UTC().Add(-10 * time.Minute)
@@ -107,6 +108,7 @@ func Test_sqliteRepo_ListDailyMetrics_confirmed(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListDailyMetrics_unconfirmed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOut := time.Now().UTC().Add(-10 * time.Minute)
@@ -126,6 +128,7 @@ func Test_sqliteRepo_ListDailyMetrics_unconfirmed(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListDailyMetrics_excludes_manual(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOut := time.Now().UTC().Add(-10 * time.Minute)
@@ -141,6 +144,7 @@ func Test_sqliteRepo_ListDailyMetrics_excludes_manual(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListDailyMetrics_days_filter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOutToday := time.Now().UTC().Add(-10 * time.Minute)
@@ -173,6 +177,7 @@ func findFetchLatency(t *testing.T, rows []FetchLatencyMetric, date string) Fetc
 }
 
 func Test_sqliteRepo_ListFetchLatency_aggregates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOut := time.Now().UTC().Add(-10 * time.Minute)
@@ -201,6 +206,7 @@ func Test_sqliteRepo_ListFetchLatency_aggregates(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListFetchLatency_excludes_null_and_negative(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOut := time.Now().UTC().Add(-10 * time.Minute)
@@ -262,6 +268,7 @@ func findGuestMetric(t *testing.T, rows []GuestMetric, date string) GuestMetric 
 }
 
 func Test_sqliteRepo_ListGuestMetrics_status_breakdown(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	now := time.Now().UTC()
@@ -282,6 +289,7 @@ func Test_sqliteRepo_ListGuestMetrics_status_breakdown(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListGuestMetrics_days_filter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	now := time.Now().UTC()
@@ -302,6 +310,7 @@ func Test_sqliteRepo_ListGuestMetrics_days_filter(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListFetchLatency_days_filter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 
 	checkedOutToday := time.Now().UTC().Add(-10 * time.Minute)

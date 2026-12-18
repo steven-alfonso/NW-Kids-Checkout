@@ -2,12 +2,12 @@ package manualcheckinv1
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"os"
 	"sort"
 	"strconv"
@@ -67,9 +67,9 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 	// unlisted route.
 	authRequired := middleware.AuthRequired(controller.sessionStore, "")
 	app.Get("/v1/checkins/manual-checkins", authRequired, controller.GetManualCheckins)
-	app.Post("/v1/checkins/manual-checkins", authRequired, controller.PostManualCheckin)
-	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out", authRequired, controller.PatchManualCheckedOut)
-	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out_confirmed", authRequired, controller.PatchManualCheckedOutConfirmed)
+	app.Post("/v1/checkins/manual-checkins", authRequired, middleware.RequireJSON(), controller.PostManualCheckin)
+	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out", authRequired, middleware.RequireJSON(), controller.PatchManualCheckedOut)
+	app.Patch("/v1/checkins/manual-checkins/:public_id/checked_out_confirmed", authRequired, middleware.RequireJSON(), controller.PatchManualCheckedOutConfirmed)
 
 	app.Get("/manual-checkins", authRequired, controller.ManualCheckinsPage)
 }
@@ -148,15 +148,6 @@ func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "public_id is required")
 	}
 
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-
 	type checkedOutPayload struct {
 		CheckedOut *bool `json:"checked_out"`
 	}
@@ -166,47 +157,17 @@ func (controller *Controller) PatchManualCheckedOut(c *fiber.Ctx) error {
 	if err := decoder.Decode(&payload); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-
 	if payload.CheckedOut == nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-	checkedOut := *payload.CheckedOut
 
-	manualCheckins, err := controller.manualRepo.ListManualCheckins(c.Context(), manualcheckin.Filter{
-		PublicID: publicID,
-		Limit:    1,
-	})
-	if err != nil {
-		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
-	}
-	if len(manualCheckins) == 0 {
-		return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
-	}
-
-	updated, err := controller.manualRepo.SetManualCheckedOutAt(c.Context(), manualCheckins[0].ID, checkedOut)
-	if err != nil {
-		if errors.Is(err, repo.ErrNotFound) {
-			return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
-		}
-		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
-	}
-
-	return c.JSON(repoManualCheckinToOutput(updated))
+	return controller.patchManualCheckin(c, publicID, *payload.CheckedOut, controller.manualRepo.SetManualCheckedOutAt)
 }
 
 func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error {
 	publicID := c.Params("public_id")
 	if publicID == "" {
 		return fiber.NewError(fiber.StatusBadRequest, "public_id is required")
-	}
-
-	contentType := c.Get("Content-Type")
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != fiber.MIMEApplicationJSON {
-		return fiber.NewError(fiber.StatusUnsupportedMediaType, "unsupported media type")
 	}
 
 	type confirmedPayload struct {
@@ -218,12 +179,22 @@ func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error
 	if err := decoder.Decode(&payload); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-
 	if payload.Confirmed == nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON")
 	}
-	confirmed := *payload.Confirmed
 
+	return controller.patchManualCheckin(c, publicID, *payload.Confirmed, controller.manualRepo.SetManualCheckedOutConfirmedAt)
+}
+
+// patchManualCheckin owns the lookup, not-found mapping, setter call, and
+// response both PATCH handlers share. The payload field and setter stay in the
+// handlers because they are the only parts that differ.
+func (controller *Controller) patchManualCheckin(
+	c *fiber.Ctx,
+	publicID string,
+	value bool,
+	set func(context.Context, int64, bool) (manualcheckin.ManualCheckin, error),
+) error {
 	manualCheckins, err := controller.manualRepo.ListManualCheckins(c.Context(), manualcheckin.Filter{
 		PublicID: publicID,
 		Limit:    1,
@@ -235,7 +206,7 @@ func (controller *Controller) PatchManualCheckedOutConfirmed(c *fiber.Ctx) error
 		return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")
 	}
 
-	updated, err := controller.manualRepo.SetManualCheckedOutConfirmedAt(c.Context(), manualCheckins[0].ID, confirmed)
+	updated, err := set(c.Context(), manualCheckins[0].ID, value)
 	if err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
 			return fiber.NewError(fiber.StatusNotFound, "manual checkin not found")

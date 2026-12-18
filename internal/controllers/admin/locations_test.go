@@ -27,6 +27,7 @@ func setupAuthedApp() (*fiber.App, *session.Store) {
 }
 
 func TestController_AdminPages(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	controller := NewController(store)

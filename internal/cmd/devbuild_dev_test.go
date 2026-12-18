@@ -12,6 +12,7 @@ import (
 // the command tree (which would skip its own check exactly when the command
 // goes missing). This test consumes it in the dev build.
 func TestDevBuildTrue(t *testing.T) {
+	t.Parallel()
 	assert.True(t, DevBuild)
 	names := map[string]bool{}
 	for _, c := range NewCommand().Commands {

@@ -482,7 +482,7 @@ function handlePageshow(event) {
                     const val = input.getAttribute('value') || '';
                     input.value = val;
                 }
-            } catch (_) { }
+            } catch { }
             input.setCustomValidity('');
         });
         if (isPersisted) {

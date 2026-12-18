@@ -180,7 +180,7 @@ func fileHash(filePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer file.Close()
+	defer file.Close() //nolint:errcheck // read-only open; a close error cannot change the hash.
 
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, file); err != nil {

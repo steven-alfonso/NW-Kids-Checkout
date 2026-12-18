@@ -7,6 +7,7 @@ import (
 )
 
 func Test_matches(t *testing.T) {
+	t.Parallel()
 	const etag = `W/"abc123"`
 
 	tests := []struct {
@@ -34,6 +35,7 @@ func Test_matches(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tc.want, matches(tc.ifNoneMatch, etag))
 		})
 	}
