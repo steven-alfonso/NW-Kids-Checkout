@@ -18,6 +18,7 @@ import (
 )
 
 func TestController_PostCreateLocationGroup(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -57,6 +58,7 @@ func TestController_PostCreateLocationGroup(t *testing.T) {
 }
 
 func TestController_PatchUpdateLocationGroup(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -99,6 +101,7 @@ func TestController_PatchUpdateLocationGroup(t *testing.T) {
 }
 
 func TestController_DeleteLocationGroup(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()

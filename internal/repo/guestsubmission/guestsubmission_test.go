@@ -2,12 +2,10 @@ package guestsubmission
 
 import (
 	"database/sql"
-	"log"
-	"os"
 	"testing"
 	"time"
 
-	"kids-checkin/internal/db"
+	"kids-checkin/internal/db/testdb"
 	"kids-checkin/internal/repo"
 
 	"github.com/Masterminds/squirrel"
@@ -17,21 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var testDB *sql.DB
-
-func TestMain(m *testing.M) {
-	tDB, cleanup, err := db.PrepareTestDB()
-	if err != nil {
-		log.Fatalf("Failed to prepare test DB: %v", err)
-	}
-	testDB = tDB
-
-	code := m.Run()
-	cleanup()
-	os.Exit(code)
-}
-
-func wipeAll(t *testing.T) {
+func wipeAll(t *testing.T, testDB *sql.DB) {
 	_, err := squirrel.Delete("guest_submissions").RunWith(testDB).ExecContext(t.Context())
 	require.NoError(t, err)
 	_, err = squirrel.Delete("manual_checkins").RunWith(testDB).ExecContext(t.Context())
@@ -43,7 +27,9 @@ func wipeAll(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateSubmission(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -74,7 +60,9 @@ func Test_sqliteRepo_CreateSubmission(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListSubmissions(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	a, err := s.CreateSubmission(t.Context(), Parent{
@@ -137,7 +125,7 @@ func Test_sqliteRepo_ListSubmissions(t *testing.T) {
 	})
 
 	t.Run("without manual checkins excludes entered families with rows", func(t *testing.T) {
-		wipeAll(t)
+		wipeAll(t, testDB)
 		s2 := NewRepo(testDB)
 		standalone, err := s2.CreateSubmission(t.Context(), Parent{
 			FirstName: "Standalone", LastName: "Family", Phone: "99", Email: "s@f.com",
@@ -175,7 +163,7 @@ func Test_sqliteRepo_ListSubmissions(t *testing.T) {
 	})
 
 	t.Run("limit truncates and orders by created_at DESC", func(t *testing.T) {
-		wipeAll(t)
+		wipeAll(t, testDB)
 		s4 := NewRepo(testDB)
 		now := time.Now().UTC()
 		subs := make([]Submission, 0, 3)
@@ -219,7 +207,9 @@ func Test_sqliteRepo_ListSubmissions(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListSubmissions_Pagination(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	now := time.Now().UTC()
@@ -267,7 +257,9 @@ func Test_sqliteRepo_ListSubmissions_Pagination(t *testing.T) {
 }
 
 func Test_sqliteRepo_CountSubmissions(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	for i := range 3 {
@@ -313,7 +305,9 @@ func Test_sqliteRepo_CountSubmissions(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateSubmissionStatus(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 	sub, err := s.CreateSubmission(t.Context(), Parent{
 		FirstName: "John", LastName: "Smith", Phone: "1", Email: "a@b.com",
@@ -378,7 +372,9 @@ func Test_sqliteRepo_UpdateSubmissionStatus(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateSubmission_AutoCreatesManualCheckins(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -412,7 +408,9 @@ func Test_sqliteRepo_CreateSubmission_AutoCreatesManualCheckins(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateManualCheckins(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -464,7 +462,9 @@ func Test_sqliteRepo_CreateManualCheckins(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateManualCheckins_PartialCoverage(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -530,7 +530,9 @@ func Test_sqliteRepo_CreateManualCheckins_PartialCoverage(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListSubmissions_WithoutManualCheckins_PartialAfterCleanup(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	sub, err := s.CreateSubmission(t.Context(), Parent{
@@ -579,7 +581,9 @@ func Test_sqliteRepo_ListSubmissions_WithoutManualCheckins_PartialAfterCleanup(t
 }
 
 func Test_sqliteRepo_CreateSubmission_ErrorBranches(t *testing.T) {
-	wipeAll(t)
+	t.Parallel()
+	testDB := testdb.NewTestDB(t)
+	wipeAll(t, testDB)
 	s := NewRepo(testDB)
 
 	t.Run("zero children returns error", func(t *testing.T) {
@@ -602,7 +606,7 @@ func Test_sqliteRepo_CreateSubmission_ErrorBranches(t *testing.T) {
 	})
 
 	t.Run("empty phone and email rolls back no orphan parent", func(t *testing.T) {
-		wipeAll(t)
+		wipeAll(t, testDB)
 		_, err := s.CreateSubmission(t.Context(), Parent{
 			FirstName: "No", LastName: "Contact", Phone: "", Email: "",
 

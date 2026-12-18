@@ -22,6 +22,7 @@ import (
 )
 
 func TestController_GetEventByID(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -69,6 +70,7 @@ func TestController_GetEventByID(t *testing.T) {
 }
 
 func TestController_PostCreateEvent(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -114,6 +116,7 @@ func TestController_PostCreateEvent(t *testing.T) {
 }
 
 func TestController_PostCreateEvent_MissingPlanningCenterID(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -132,6 +135,7 @@ func TestController_PostCreateEvent_MissingPlanningCenterID(t *testing.T) {
 }
 
 func TestController_PostCreateEvent_SyncExisting(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -180,6 +184,7 @@ func TestController_PostCreateEvent_SyncExisting(t *testing.T) {
 }
 
 func TestController_GetEventByPlanningCenterID(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -241,6 +246,7 @@ func setupAuthedApp() (*fiber.App, *session.Store) {
 }
 
 func TestController_GetEventCheckWindows(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -309,6 +315,7 @@ func TestController_GetEventCheckWindows(t *testing.T) {
 }
 
 func TestController_PostCreateCheckWindow(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -403,6 +410,7 @@ func TestController_PostCreateCheckWindow(t *testing.T) {
 }
 
 func TestController_PutUpdateCheckWindow(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -537,6 +545,7 @@ func TestController_PutUpdateCheckWindow(t *testing.T) {
 }
 
 func TestController_DeleteCheckWindow(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -621,6 +630,7 @@ func TestController_DeleteCheckWindow(t *testing.T) {
 }
 
 func TestController_PatchUpdateEvent(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -711,6 +721,7 @@ func TestController_PatchUpdateEvent(t *testing.T) {
 }
 
 func TestController_PatchUpdateEvent_withLocationGroup(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()
@@ -788,6 +799,7 @@ func TestController_PatchUpdateEvent_withLocationGroup(t *testing.T) {
 }
 
 func TestController_DeleteEvent(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp()
 
 	testDB, cleanup, err := db.PrepareTestDB()

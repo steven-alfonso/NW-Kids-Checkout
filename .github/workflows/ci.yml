@@ -6,6 +6,11 @@
 # No test actually reads a real .env: the ones that care about an environment
 # variable set it themselves with t.Setenv. Verified by removing .env and
 # running `go test ./...` locally: green.
+#
+# Jobs run on separate fresh machines. That is why checkout, toolchain
+# setup, and dependency installs repeat in job after job: no job can reuse
+# another job's setup. The repeated steps look like copy-paste, but each
+# job starts from an empty runner.
 name: CI
 
 on:
@@ -23,45 +28,68 @@ permissions:
   contents: read
 
 jobs:
-  go:
-    name: Go build
+  # The test variants do not share build artifacts: -trimpath and -tags each
+  # produce a different build, and -trimpath in particular costs a full cold
+  # compile the other passes cannot reuse. A matrix runs each variant on its
+  # own runner, so this check takes as long as the slowest variant instead of
+  # the sum.
+  #
+  # Shortened paths get their own variant because production code that
+  # locates files from its own source location behaves differently there,
+  # and a plain `go test` cannot see that class of failure at all. These
+  # passes were non-blocking while TestReadDevAsset failed under -trimpath;
+  # fixing that bug made them required.
+  #
+  # The three variants are not reruns of one test. Each covers a
+  # configuration that is actually run: standard code is the shipped
+  # configuration and also builds the binary, the dev tag adds dev-only
+  # packages a plain run skips entirely, and shortened paths cover the
+  # source-location lookups in production code.
+  #
+  # There is deliberately no fourth variant combining the dev tag with
+  # shortened paths. No dev-only file locates files from its own source
+  # location today, and neither real configuration combines the two
+  # switches: the shipped binary uses neither, and the dev command runs
+  # with the dev tag only. If a dev-only file ever starts locating files
+  # that way, add that variant back.
+  go-test:
+    name: Go tests (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      # One red variant should not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: standard code and binary build
+            args: ./...
+          - name: plus dev-only code
+            args: -tags dev ./...
+          - name: shortened file paths
+            args: -trimpath ./...
     steps:
       - uses: actions/checkout@v7
 
-      # go-version-file reads the `go` directive from go.mod, so this tracks the
-      # module instead of a version repeated in two places that can drift.
+      # go-version-file reads the `go` directive from go.mod, so this tracks
+      # the module instead of a version repeated in two places that can drift.
+      # There is no version matrix on purpose: the Dockerfiles float on the
+      # newest 1.27.x patch, and go.mod pins 1.27.3, so CI tests the version
+      # that ships rather than a range around it.
       #
-      # The Dockerfiles use the floating 1.27 tag, so production builds always
-      # get the newest 1.27.x patch. go.mod requires 1.27.3, which carries the
-      # latest security fixes; setup-go installs exactly that version here.
-      # There is no matrix on purpose: CI should test the version that actually
-      # ships, not a range around it.
+      # The cache covers module downloads and the build cache, so the cgo
+      # SQLite package is not rebuilt from source on every run.
+      # cache-dependency-path keys the cache on go.sum, the file that records
+      # which versions were resolved, instead of go.mod alone.
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          # Caches both the module downloads and the build cache. This is the
-          # single biggest win in the job: without it every run re-downloads the
-          # whole module graph and rebuilds mattn/go-sqlite3 from source, which
-          # is a cgo package and is slow to compile.
           cache: true
-          # setup-go keys the cache on go.mod alone by default. go.sum is the file
-          # that actually records which versions were resolved, so key on it.
-          # No commit in this repo's history has changed go.sum without also
-          # changing go.mod, so this is not fixing an observed problem -- it is
-          # just the more accurate key, and it costs nothing.
           cache-dependency-path: go.sum
 
-      # mattn/go-sqlite3 is a cgo package, so a C compiler is required. Ubuntu
-      # runners include gcc, and CGO_ENABLED is 1 by default where a compiler
-      # is present, so this is stated explicitly to keep the job honest if that
-      # default ever changes.
-      - name: Show the build environment
-        run: |
-          go version
-          go env CGO_ENABLED CC
-          gcc --version | head -1
-
+      # The binary build rides along in the standard variant instead of in
+      # its own job. A separate job paid a second full runner setup (measured
+      # on PR #69 at about 13s) for a build step that takes about 3s. Folding
+      # it in here keeps the setup and adds only the build itself.
+      #
       # Builds the binary, which is what the release Dockerfile does. Catches a
       # broken //go:embed or an asset pipeline that has fallen behind the
       # classes the templates use.
@@ -70,59 +98,23 @@ jobs:
       # ./..., because ./... would also compile the dev-only cmd/randomdata
       # helper. This does the same, so a failure here is a failure in the
       # artifact that ships.
-      - name: Build
+      - name: Build shipped binary
+        if: matrix.name == 'standard code and binary build'
         run: go build -o /dev/null main.go
-
-  # The test variants do not share build artifacts: -trimpath and -tags each
-  # produce a different build, and -trimpath in particular costs a full cold
-  # compile the other passes cannot reuse. A matrix runs each variant on its
-  # own runner, so this check takes as long as the slowest variant instead of
-  # the sum.
-  #
-  # -trimpath is tested for the same reason the Go version is not pinned in
-  # this file: it is how the shipped binary is built, and a plain `go test`
-  # cannot see this class of failure at all. These passes were non-blocking
-  # while they were red; they caught TestReadDevAsset failing under -trimpath,
-  # which is why they are required now.
-  go-test:
-    name: Go test (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    strategy:
-      # One red variant should not hide the others.
-      fail-fast: false
-      matrix:
-        include:
-          - name: default
-            args: ./...
-          - name: dev tag
-            args: -tags dev ./...
-          - name: trimpath
-            args: -trimpath ./...
-          - name: trimpath + dev tag
-            args: -trimpath -tags dev ./...
-    steps:
-      - uses: actions/checkout@v7
-
-      # Same toolchain and cache key as the Go job.
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
 
       - name: go test ${{ matrix.args }}
         run: go test ${{ matrix.args }}
 
   # gofmt, go vet, and golangci-lint are static checks, so they run in their
   # own job: a formatting or lint failure is a separate check and does not wait
-  # for the test passes in the Go job.
+  # for the test passes in the Go test jobs.
   lint-go:
     name: Backend lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # Same toolchain and caches as the Go job. go vet needs the module graph
+      # Same toolchain and caches as the Go test jobs. go vet needs the module graph
       # downloaded, and the build cache makes that pass cheap.
       - uses: actions/setup-go@v7
         with:
@@ -140,20 +132,23 @@ jobs:
             exit 1
           fi
 
-      - name: go vet
+      - name: go vet (standard code, then with dev-only code)
         # Both tag sets: the dev-tagged packages are skipped entirely without
         # -tags dev, so a vet pass without them inspects strictly less.
         run: |
           go vet ./...
           go vet -tags dev ./...
 
-      - name: golangci-lint
+      # The dev-only files are excluded from the plain runs, the same
+      # split as the vet step. The second lint pass is the only one that
+      # checks them.
+      - name: golangci-lint (standard code)
         uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
           args: --timeout=5m
 
-      - name: golangci-lint (dev tag)
+      - name: golangci-lint (with dev-only code)
         uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
@@ -184,7 +179,7 @@ jobs:
         run: npm run typecheck
 
   js:
-    name: Frontend
+    name: Frontend tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -239,7 +234,7 @@ jobs:
             exit 1
           fi
 
-      - name: Test
+      - name: Run frontend tests
         run: npm test
 
   # The suite is 47 independent specs behind one browser, so it is sharded
@@ -251,10 +246,14 @@ jobs:
   # runner all 47 tests; workers stays at 1, so each shard is still serial.
   #
   # Each shard restores the cached browser rather than downloading it, but the
-  # install is still a per-shard step, which is why the three-second vanilla
-  # browser checks ride along with shard 1 instead of getting a job.
+  # install is still a per-shard step, which is why the app contract checks
+  # ride along with shard 1 instead of getting a job.
+  #
+  # The two shards install the same tools because they run on separate
+  # machines. The split itself is the point: it halves the wall-clock
+  # time instead of running all 47 specs in order.
   conformance:
-    name: Checkouts conformance (${{ matrix.shard }}/${{ strategy.job-total }})
+    name: Checkouts conformance tests (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

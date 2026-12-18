@@ -4,6 +4,9 @@
 // Dev helper: loadPreviewData() seeds demo checkouts so you can visually
 // validate pill colors and the confirm checkbox without waiting for real time.
 // Call from the browser console on the checkouts page: loadPreviewData().
+//
+// Global dev helper: called from the browser console and from preview.test.js.
+// oxlint-disable-next-line no-unused-vars
 function loadPreviewData() {
     const ago = (minutes) => Date.now() - minutes * 60 * 1000;
     const data = [

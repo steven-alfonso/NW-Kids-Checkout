@@ -16,6 +16,7 @@ import (
 )
 
 func TestController_GetMetrics(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp("admin")
 
 	mockRepo := &metrics.MockRepo{
@@ -79,6 +80,7 @@ func TestController_GetMetrics(t *testing.T) {
 }
 
 func TestController_GetMetrics_RequiresAdmin(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp("user")
 
 	controller := NewController(&metrics.MockRepo{}, store)
@@ -91,6 +93,7 @@ func TestController_GetMetrics_RequiresAdmin(t *testing.T) {
 }
 
 func TestController_GetFetchLatency(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp("admin")
 
 	mockRepo := &metrics.MockRepo{
@@ -157,6 +160,7 @@ func TestController_GetFetchLatency(t *testing.T) {
 }
 
 func TestController_GetGuestMetrics(t *testing.T) {
+	t.Parallel()
 	app, store := setupAuthedApp("admin")
 
 	mockRepo := &metrics.MockRepo{

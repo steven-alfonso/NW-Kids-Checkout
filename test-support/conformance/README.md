@@ -54,7 +54,8 @@ in the conformance job when it does.
 - `fake-api.js` installs a `page.route` mock for `/v1/**` with a mutable
   fixture. It records requests, updates confirmation state like the server,
   applies group filters when the request carries them, and can force poll or
-  confirmation failures.
+  confirmation failures, simulate sustained connectivity loss (every `/v1`
+  request aborts), and hold poll responses.
 - `checkouts.spec.js` installs `page.clock` at `BASE_TIME`, pauses it before
   navigating, and advances it explicitly, so the 1s tick, 3s poll, and
   `N min ago` labels are deterministic.
