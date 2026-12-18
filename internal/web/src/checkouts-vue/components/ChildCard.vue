@@ -1,6 +1,4 @@
 <script setup>
-import { computed } from 'vue';
-import ConfirmCheckbox from './ConfirmCheckbox.vue';
 import TimePill from './TimePill.vue';
 import {
   displayChildName,
@@ -16,18 +14,14 @@ const props = defineProps({
   flashing: { type: Boolean, default: false }
 });
 
-defineEmits(['confirm']);
+const emit = defineEmits(['confirm']);
 
-const fullName = computed(() => displayChildName(props.child));
-const code = computed(() => displaySecurityCode(props.child));
-const checkedOutAtMs = computed(
-  () =>
-    props.child.checked_out_at_ms ??
-    getCheckedOutTimestamp(props.child.checked_out_at)
-);
-const barColor = computed(() =>
-  getLocationGroupColor(props.child.location_group_id)
-);
+function onConfirmClick(event) {
+  // Keep the input fully controlled so a rejected confirm does not leave it
+  // visually checked until the next render.
+  event.preventDefault();
+  emit('confirm', !props.confirmed);
+}
 </script>
 
 <template>
@@ -37,12 +31,16 @@ const barColor = computed(() =>
   >
     <div
       class="rounded-l-lg"
-      :style="{ backgroundColor: barColor, width: '6px', flexShrink: 0 }"
+      :style="{
+        backgroundColor: getLocationGroupColor(child.location_group_id),
+        width: '6px',
+        flexShrink: 0
+      }"
       aria-hidden="true"
     ></div>
     <div class="flex-1 py-2.5 px-4 flex flex-col justify-center">
       <div class="font-bold text-gray-800 text-2xl mb-0">
-        {{ fullName }}
+        {{ displayChildName(child) }}
         <img
           v-if="child.source === 'manual'"
           :src="'/static/img/star.svg'"
@@ -51,22 +49,38 @@ const barColor = computed(() =>
         />
       </div>
       <div class="flex justify-between items-center">
-        <div class="text-black text-xl">{{ code }}</div>
+        <div class="text-black text-xl">{{ displaySecurityCode(child) }}</div>
         <div class="flex items-center gap-3">
           <TimePill
             class="text-white transition-colors duration-1000 px-1.5 py-0 rounded-md text-base child-time"
-            :checked-out-at-ms="checkedOutAtMs"
+            :checked-out-at-ms="child.checked_out_at_ms ?? getCheckedOutTimestamp(child.checked_out_at)"
             :confirmed="confirmed"
             :child-id="childId"
           />
-          <ConfirmCheckbox
-            class="text-xs text-gray-600"
-            :child="child"
-            :child-id="childId"
-            :full-name="fullName"
-            :confirmed="confirmed"
-            @confirm="$emit('confirm', $event)"
-          />
+          <label
+            class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none"
+            data-confirmed-label
+            :data-confirmed-state="confirmed ? 'confirmed' : 'unconfirmed'"
+          >
+            <input
+              :key="confirmed ? 'confirmed' : 'unconfirmed'"
+              type="checkbox"
+              class="sr-only child-confirmed-checkbox"
+              :aria-label="`Mark ${displayChildName(child)} as confirmed`"
+              :data-child-id="childId"
+              :data-planning-center-id="child.planning_center_id || ''"
+              :data-public-id="child.public_id || ''"
+              :data-source="child.source || ''"
+              :checked="confirmed"
+              @click.prevent="onConfirmClick"
+            />
+            <img
+              :src="'/static/img/confirmed-checkbox.svg'"
+              alt=""
+              class="h-10 w-10"
+              data-confirmed-icon
+            />
+          </label>
         </div>
       </div>
     </div>

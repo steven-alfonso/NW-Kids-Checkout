@@ -76,14 +76,19 @@ export function getCheckedOutTimestamp(value) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+export function getMinutesAgoFromTimestamp(checkedOutAtMs, nowMs) {
+  if (!checkedOutAtMs) return 0;
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  return Math.max(0, Math.floor((now - checkedOutAtMs) / (1000 * 60)));
+}
+
+export function formatMinutesAgo(minutes) {
+  return `${minutes} min ago`;
+}
+
 export function calculateMinutesAgoFromTimestamp(checkedOutAtMs, nowMs) {
   if (!checkedOutAtMs) return '0 min ago';
-  const now = typeof nowMs === 'number' ? nowMs : Date.now();
-  const diffInMinutes = Math.max(
-    0,
-    Math.floor((now - checkedOutAtMs) / (1000 * 60))
-  );
-  return `${diffInMinutes} min ago`;
+  return formatMinutesAgo(getMinutesAgoFromTimestamp(checkedOutAtMs, nowMs));
 }
 
 export function compareByCheckoutId(a, b) {
@@ -103,16 +108,22 @@ export function sortCheckouts(children) {
     );
 }
 
+export function getTimePillClassFromMinutes(checkedOutAtMs, confirmed, minutes) {
+  if (confirmed) return 'bg-gray-400';
+  if (!checkedOutAtMs) return 'bg-green-500';
+  if (minutes >= 8) return 'bg-red-500';
+  if (minutes >= 4) return 'bg-yellow-500';
+  return 'bg-green-500';
+}
+
 export function getTimePillClass(checkedOutAtMs, confirmed, nowMs) {
   if (confirmed) return 'bg-gray-400';
   if (!checkedOutAtMs) return 'bg-green-500';
-
-  const now = typeof nowMs === 'number' ? nowMs : Date.now();
-  const diffInMinutes = Math.max(0, (now - checkedOutAtMs) / (1000 * 60));
-
-  if (diffInMinutes >= 8) return 'bg-red-500';
-  if (diffInMinutes >= 4) return 'bg-yellow-500';
-  return 'bg-green-500';
+  return getTimePillClassFromMinutes(
+    checkedOutAtMs,
+    confirmed,
+    getMinutesAgoFromTimestamp(checkedOutAtMs, nowMs)
+  );
 }
 
 export function getLocationGroupColor(locationGroupId) {
@@ -132,9 +143,8 @@ export function overdueGroupLabel(child, locationGroups) {
 }
 
 export function formatHeaderTime(nowMs) {
-  return new Date(nowMs).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  });
+  const date = new Date(nowMs);
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
 }

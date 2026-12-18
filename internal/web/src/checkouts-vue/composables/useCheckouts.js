@@ -248,7 +248,7 @@ export function useCheckouts() {
     await nextTick();
     requestAnimationFrame(() => {
       const element = childrenList.value;
-      if (!element) return;
+      if (!element || element.scrollTop <= 0) return;
       const maxScrollTop = Math.max(
         0,
         element.scrollHeight - element.clientHeight

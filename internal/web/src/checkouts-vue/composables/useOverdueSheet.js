@@ -84,14 +84,14 @@ export function useOverdueSheet({
   let lastOverdueCount = 0;
   let bodyScrollLock = null;
 
-  const childById = computed(() => {
+  function buildChildById() {
     const map = new Map();
     children.value.forEach((child) => {
       const id = getChildId(child);
       if (id) map.set(id, child);
     });
     return map;
-  });
+  }
 
   function isOverdue(child, now) {
     if (!child.checked_out_at_ms) return false;
@@ -101,13 +101,8 @@ export function useOverdueSheet({
 
   const overdueChildren = computed(() => {
     const now = nowMs.value;
-    return children.value
-      .filter((child) => isOverdue(child, now))
-      .sort(
-        (a, b) =>
-          b.checked_out_at_ms - a.checked_out_at_ms ||
-          compareByCheckoutId(a, b)
-      );
+    // children is already sorted newest-first with the stable id tiebreaker.
+    return children.value.filter((child) => isOverdue(child, now));
   });
 
   // The badge only needs a count. Counting avoids materialising and sorting the
@@ -231,7 +226,7 @@ export function useOverdueSheet({
 
     const live = overdueChildren.value;
     const liveIds = new Set(live.map(getChildId));
-    const byId = childById.value;
+    const byId = buildChildById();
     const next = [];
 
     sheetRows.value.forEach((row) => {
@@ -325,9 +320,10 @@ export function useOverdueSheet({
 
   watch(badgeCount, (count) => {
     if (count > lastOverdueCount && count > 0) {
+      const restart = lastOverdueCount > 0;
       badgeJiggling.value = false;
       nextTick(() => {
-        void badgeElement()?.offsetWidth;
+        if (restart) void badgeElement()?.offsetWidth;
         badgeJiggling.value = true;
         if (jiggleTimer) clearTimeout(jiggleTimer);
         jiggleTimer = setTimeout(() => {
@@ -360,7 +356,6 @@ export function useOverdueSheet({
   );
 
   onMounted(() => {
-    syncSheetViewport({ lift: false });
     window.addEventListener('resize', onResize);
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', onResize);

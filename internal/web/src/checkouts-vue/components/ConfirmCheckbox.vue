@@ -1,6 +1,4 @@
 <script setup>
-import { computed } from 'vue';
-
 const props = defineProps({
   child: { type: Object, required: true },
   childId: { type: String, required: true },
@@ -10,10 +8,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['confirm']);
-
-const iconClass = computed(() =>
-  props.size === 'sm' ? 'h-9 w-9' : 'h-10 w-10'
-);
 
 function onClick(event) {
   // Keep the input fully controlled. Letting the browser toggle it first meant
@@ -44,7 +38,7 @@ function onClick(event) {
     <img
       :src="'/static/img/confirmed-checkbox.svg'"
       alt=""
-      :class="iconClass"
+      :class="size === 'sm' ? 'h-9 w-9' : 'h-10 w-10'"
       data-confirmed-icon
     />
   </label>

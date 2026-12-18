@@ -2,8 +2,9 @@
 import { computed } from 'vue';
 import { useClock } from '../../shared/composables/useClock.js';
 import {
-  calculateMinutesAgoFromTimestamp,
-  getTimePillClass
+  formatMinutesAgo,
+  getMinutesAgoFromTimestamp,
+  getTimePillClassFromMinutes
 } from '../../shared/lib/checkouts.js';
 
 const props = defineProps({
@@ -13,17 +14,16 @@ const props = defineProps({
 });
 
 const nowMs = useClock();
-
-const minutesLabel = computed(() =>
-  calculateMinutesAgoFromTimestamp(props.checkedOutAtMs, nowMs.value)
-);
-const pillClass = computed(() =>
-  getTimePillClass(props.checkedOutAtMs, props.confirmed, nowMs.value)
+const minutes = computed(() =>
+  getMinutesAgoFromTimestamp(props.checkedOutAtMs, nowMs.value)
 );
 </script>
 
 <template>
-  <div :class="pillClass" :data-child-id="childId">
-    {{ minutesLabel }}
+  <div
+    :class="getTimePillClassFromMinutes(checkedOutAtMs, confirmed, minutes)"
+    :data-child-id="childId"
+  >
+    {{ formatMinutesAgo(minutes) }}
   </div>
 </template>
