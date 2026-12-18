@@ -80,6 +80,7 @@ export function App() {
   const boardRef = useRef(null);
   const listRef = useRef(null);
   const searchControlsRef = useRef(null);
+  const searchInitialized = useRef(false);
   const searchInputRef = useRef(null);
   const groupContainerRef = useRef(null);
   const sheetRef = useRef(null);
@@ -588,6 +589,13 @@ export function App() {
     const controls = searchControlsRef.current;
     if (!controls) return;
 
+    // CSS already starts the collapsed panel at height 0. Measuring it on mount
+    // only forced a synchronous layout; wait until the user actually toggles it.
+    if (!searchInitialized.current) {
+      searchInitialized.current = true;
+      if (!searchExpanded) return;
+    }
+
     if (searchExpanded) {
       controls.style.height = '0px';
       void controls.offsetHeight;
@@ -635,10 +643,6 @@ export function App() {
       window.removeEventListener('resize', onResize);
       if (viewport) viewport.removeEventListener('resize', onResize);
     };
-  }, []);
-
-  useLayoutEffect(() => {
-    syncSheetToViewport({ lift: false });
   }, []);
 
   useLayoutEffect(() => {
@@ -751,19 +755,25 @@ export function App() {
       list.scrollTop = 0;
       return;
     }
+    // At scrollTop 0 there is nothing to clamp, so skip the layout reads.
+    if (list.scrollTop <= 0) return;
     const maxScrollTop = Math.max(0, list.scrollHeight - list.clientHeight);
     if (list.scrollTop > maxScrollTop) list.scrollTop = maxScrollTop;
   }, [children, searchText, hideConfirmed, selection, listError]);
 
   useLayoutEffect(() => {
     if (!badgeRef.current) return;
-    if (overdueCount > lastBadgeCount.current) {
-      const badge = badgeRef.current;
+    const previous = lastBadgeCount.current;
+    lastBadgeCount.current = overdueCount;
+    if (overdueCount <= previous) return;
+    const badge = badgeRef.current;
+    // Only restarting an animation already on screen needs a reflow. The first
+    // 0 -> N appearance just adds the class.
+    if (previous > 0) {
       badge.classList.remove('overdue-badge-jiggle');
       void badge.offsetWidth;
-      badge.classList.add('overdue-badge-jiggle');
     }
-    lastBadgeCount.current = overdueCount;
+    badge.classList.add('overdue-badge-jiggle');
   }, [overdueCount]);
 
   // The back/forward cache restores the pre-navigation DOM, including child

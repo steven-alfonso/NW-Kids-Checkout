@@ -42,7 +42,26 @@ export function compareByCheckoutId(a, b) {
   return aId < bId ? -1 : 1;
 }
 
-// Reuse row objects across polls when their display signature is unchanged.
+// Compare the rendered fields directly. JSON.stringify per row per poll
+// allocated two temporary strings for every child just to learn nothing
+// changed; field comparison does the same job without the allocation.
+export function sameChildFields(a, b) {
+  return (
+    (a.source || '') === (b.source || '') &&
+    (a.planning_center_id || '') === (b.planning_center_id || '') &&
+    (a.public_id || '') === (b.public_id || '') &&
+    (a.checked_out_at || '') === (b.checked_out_at || '') &&
+    (a.checked_out_at_ms ?? '') === (b.checked_out_at_ms ?? '') &&
+    (a.checked_out_confirmed_at || '') === (b.checked_out_confirmed_at || '') &&
+    (a.first_name || '') === (b.first_name || '') &&
+    (a.last_name || '') === (b.last_name || '') &&
+    (a.security_code || '') === (b.security_code || '') &&
+    (a.location_group_id != null ? String(a.location_group_id) : '') ===
+      (b.location_group_id != null ? String(b.location_group_id) : '')
+  );
+}
+
+// Reuse row objects across polls when their display fields are unchanged.
 // Stable identities let memoized rows skip work and keep focus/DOM untouched.
 export function reconcileChildren(previous, next) {
   if (previous.length === 0) return next;
@@ -56,8 +75,7 @@ export function reconcileChildren(previous, next) {
   let changed = previous.length !== next.length;
   const merged = next.map((child, index) => {
     const old = previousById.get(getChildId(child));
-    const value =
-      old && getChildSignature(old) === getChildSignature(child) ? old : child;
+    const value = old && sameChildFields(old, child) ? old : child;
     if (value !== previous[index]) changed = true;
     return value;
   });

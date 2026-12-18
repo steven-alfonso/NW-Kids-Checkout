@@ -37,17 +37,13 @@ export function prepareChildren(data) {
   return sortChildren(addCheckedOutTimestamps(normalizeCheckoutsResponse(data)));
 }
 
+// children is already ordered newest-first, so filtering preserves the order.
 export function getOverdueChildren(children, isConfirmed, nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : Date.now();
   const cutoff = OVERDUE_MINUTES * 60 * 1000;
-  return children
-    .filter((child) => {
-      if (!child.checked_out_at_ms) return false;
-      if (isConfirmed(child)) return false;
-      return now - child.checked_out_at_ms >= cutoff;
-    })
-    .sort(
-      (a, b) =>
-        b.checked_out_at_ms - a.checked_out_at_ms || compareByCheckoutId(a, b)
-    );
+  return children.filter((child) => {
+    if (!child.checked_out_at_ms) return false;
+    if (isConfirmed(child)) return false;
+    return now - child.checked_out_at_ms >= cutoff;
+  });
 }
