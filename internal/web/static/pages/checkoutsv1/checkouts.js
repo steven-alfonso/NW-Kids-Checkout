@@ -240,6 +240,18 @@ function isChildConfirmed(child) {
     return Boolean(child.checked_out_confirmed_at);
 }
 
+function countOverdueChildren(nowMs) {
+    const now = typeof nowMs === 'number' ? nowMs : Date.now();
+    const cutoff = OVERDUE_MINUTES * 60 * 1000;
+    let count = 0;
+    for (const child of childrenData) {
+        if (!child.checked_out_at_ms) continue;
+        if (isChildConfirmed(child)) continue;
+        if (now - child.checked_out_at_ms >= cutoff) count += 1;
+    }
+    return count;
+}
+
 function getOverdueChildren(nowMs) {
     const now = typeof nowMs === 'number' ? nowMs : Date.now();
     const cutoff = OVERDUE_MINUTES * 60 * 1000;
@@ -358,39 +370,39 @@ function renderOverdueSheet(overdue) {
     cacheChildTimeElements(dom.overdueSheetList);
 }
 
-function jiggleOverdueBadge() {
+function jiggleOverdueBadge(restart = false) {
     if (!dom.overdueBadge) return;
-    dom.overdueBadge.classList.remove('overdue-badge-jiggle');
-    void dom.overdueBadge.offsetWidth;
+    // Restarting an animation already on screen needs a reflow. On the initial
+    // 0 -> N appearance the class is absent, so adding it is enough and the
+    // read of offsetWidth is a forced synchronous layout we can skip.
+    if (restart) {
+        dom.overdueBadge.classList.remove('overdue-badge-jiggle');
+        void dom.overdueBadge.offsetWidth;
+    }
     dom.overdueBadge.classList.add('overdue-badge-jiggle');
 }
 
 function updateOverdueUI() {
-    const overdue = getOverdueChildren();
-    const count = overdue.length;
+    const overdue = isOverdueSheetOpen ? getOverdueChildren() : null;
+    const count = overdue ? overdue.length : countOverdueChildren();
 
     if (dom.overdueBadge) {
+        const nextText = count > 0 ? `${count} overdue. Tap to view` : 'overdue';
+        const nextAria = count > 0 ? `${count} overdue checkouts, tap to view` : 'No overdue checkouts';
+        if (dom.overdueBadge.textContent !== nextText) dom.overdueBadge.textContent = nextText;
         if (count > 0) {
-            dom.overdueBadge.textContent = `${count} overdue. Tap to view`;
-            dom.overdueBadge.classList.remove('hidden');
-            dom.overdueBadge.setAttribute('aria-label', `${count} overdue checkouts, tap to view`);
-            if (count > lastOverdueCount) {
-                jiggleOverdueBadge();
-            }
+            if (dom.overdueBadge.classList.contains('hidden')) dom.overdueBadge.classList.remove('hidden');
+            if (count > lastOverdueCount) jiggleOverdueBadge(lastOverdueCount > 0);
         } else {
-            // The badge is occluded by the open sheet (z-30, bottom-4, behind an
-            // opaque z-40 panel covering the bottom 80vh), so hiding it changes
-            // nothing on screen -- but the deferred hide used to leave the badge
-            // showing its last non-zero count, which put "12 overdue. Tap to
-            // view" directly above a header reading "No overdue".
-            dom.overdueBadge.classList.add('hidden');
-            dom.overdueBadge.textContent = 'overdue';
-            dom.overdueBadge.setAttribute('aria-label', 'No overdue checkouts');
+            if (!dom.overdueBadge.classList.contains('hidden')) dom.overdueBadge.classList.add('hidden');
             // Defer only the auto-close, so confirmed rows stay visible until
             // the reader dismisses the drawer.
             if (!isOverdueSheetOpen) {
                 closeOverdueSheet();
             }
+        }
+        if (dom.overdueBadge.getAttribute('aria-label') !== nextAria) {
+            dom.overdueBadge.setAttribute('aria-label', nextAria);
         }
     }
 
@@ -1284,31 +1296,7 @@ function renderChildren(children, nowMs, searchActive) {
         const flashClass = flashChildIds.has(childId) ? ' child-card-flash' : '';
         const barColor = getLocationGroupColor(child.location_group_id);
 
-        return `
-            <div class="bg-white rounded-lg shadow-[0_0_10px_rgba(0,0,0,0.25)] flex${flashClass}">
-                <div class="rounded-l-lg" style="background-color:${barColor}; width:6px; flex-shrink:0" aria-hidden="true"></div>
-                <div class="flex-1 py-2.5 px-4 flex flex-col justify-center">
-                    <div class="font-bold text-gray-800 text-2xl mb-0">
-                        ${name}${starMarkup}
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <div class="text-black text-xl">
-                            ${code}
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <div class="text-white transition-colors duration-1000 px-1.5 py-0 rounded-md text-base child-time ${getTimePillClass(checkedOutAtMs, confirmed, nowMs)}" data-child-id="${childId}">
-                                ${calculateMinutesAgoFromTimestamp(checkedOutAtMs, nowMs)}
-                            </div>
-                            <label class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none" data-confirmed-label data-confirmed-state="${confirmed ? 'confirmed' : 'unconfirmed'}">
-                                <input type="checkbox" class="sr-only child-confirmed-checkbox" aria-label="Mark ${name} as confirmed"
-                                    data-child-id="${childId}" data-planning-center-id="${planningCenterId}" data-public-id="${publicId}" data-source="${source}" ${confirmed ? 'checked' : ''}>
-                                <img src="${CONFIRMED_ICON_SRC}" alt="" class="h-10 w-10 block" data-confirmed-icon>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
+        return `<div class="bg-white rounded-lg shadow-[0_0_10px_rgba(0,0,0,0.25)] flex${flashClass}"><div class="rounded-l-lg" style="background-color:${barColor}; width:6px; flex-shrink:0" aria-hidden="true"></div><div class="flex-1 py-2.5 px-4 flex flex-col justify-center"><div class="font-bold text-gray-800 text-2xl mb-0">${name}${starMarkup}</div><div class="flex justify-between items-center"><div class="text-black text-xl">${code}</div><div class="flex items-center gap-3"><div class="text-white transition-colors duration-1000 px-1.5 py-0 rounded-md text-base child-time ${getTimePillClass(checkedOutAtMs, confirmed, nowMs)}" data-child-id="${childId}">${calculateMinutesAgoFromTimestamp(checkedOutAtMs, nowMs)}</div><label class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none" data-confirmed-label data-confirmed-state="${confirmed ? 'confirmed' : 'unconfirmed'}"><input type="checkbox" class="sr-only child-confirmed-checkbox" aria-label="Mark ${name} as confirmed" data-child-id="${childId}" data-planning-center-id="${planningCenterId}" data-public-id="${publicId}" data-source="${source}" ${confirmed ? 'checked' : ''}><img src="${CONFIRMED_ICON_SRC}" alt="" class="h-10 w-10 block" data-confirmed-icon></label></div></div></div></div>`;
     }).join('');
 }
 
@@ -1334,11 +1322,7 @@ function updateCurrentTime() {
         return;
     }
     const now = new Date();
-    const timeString = now.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-    });
+    const timeString = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     dom.currentTime.textContent = timeString;
 }
 
