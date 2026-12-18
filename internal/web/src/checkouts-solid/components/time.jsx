@@ -12,17 +12,17 @@ export function TimeLabel(props) {
   const minutes = createMemo(() =>
     getMinutesAgoFromTimestamp(props.checkedOutAtMs, now())
   );
-  const pillClass = createMemo(() =>
-    getTimePillClassFromMinutes(
-      props.checkedOutAtMs,
-      props.confirmed,
-      minutes()
-    )
-  );
 
   return (
     <div
-      class={[props.baseClass, pillClass()]}
+      class={[
+        props.baseClass,
+        getTimePillClassFromMinutes(
+          props.checkedOutAtMs,
+          props.confirmed,
+          minutes()
+        )
+      ]}
       data-child-id={props.childId}
     >
       {formatMinutesAgo(minutes())}

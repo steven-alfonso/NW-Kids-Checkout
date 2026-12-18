@@ -18,7 +18,11 @@ import {
   getChildSignature,
   reconcileChildren
 } from './lib/identity.js';
-import { prepareChildren, getOverdueChildren } from './lib/api.js';
+import {
+  countOverdueChildren,
+  prepareChildren,
+  getOverdueChildren
+} from './lib/api.js';
 import {
   buildLocationGroupSearch,
   filterVisibleChildren,
@@ -113,14 +117,16 @@ export function App(props) {
     listError() ? [] : visibleChildren().slice(0, 100)
   );
 
-  // The clock signal is an ordinary memo dependency, so overdue membership
-  // recomputes on the tick without an epoch counter or a subscription effect.
+  // The badge only needs a count; the row list is materialised when the sheet
+  // opens. Counting avoids filtering and sorting rows on every 1s tick.
+  const overdueCount = createMemo(() =>
+    pollFailed() ? 0 : countOverdueChildren(children(), isConfirmed, nowMs())
+  );
   const liveOverdue = createMemo(() =>
     pollFailed()
       ? []
       : getOverdueChildren(children(), isConfirmed, nowMs())
   );
-  const overdueCount = createMemo(() => liveOverdue().length);
 
   // Sheet rows derive from the ids snapshotted on open, mapped over the
   // current children. Children are retained across a failed poll, so an
@@ -144,6 +150,7 @@ export function App(props) {
   // themselves stay snapshotted until close. A failed poll keeps the last
   // rows, so the count falls back to the retained rows.
   const sheetCount = createMemo(() => {
+    if (!overdueOpen()) return 0;
     if (pollFailed()) return sheetRows().length;
     const liveIds = new Set(liveOverdue().map(getChildId));
     return snapshotIds().filter((id) => liveIds.has(id)).length;
@@ -725,6 +732,7 @@ export function App(props) {
         list.scrollTop = 0;
         return;
       }
+      if (list.scrollTop <= 0) return;
       const maxScrollTop = Math.max(0, list.scrollHeight - list.clientHeight);
       if (list.scrollTop > maxScrollTop) list.scrollTop = maxScrollTop;
     }
@@ -734,8 +742,10 @@ export function App(props) {
     () => overdueCount(),
     (count, previous) => {
       if (previous === undefined || count <= previous || !badgeEl) return;
-      badgeEl.classList.remove('overdue-badge-jiggle');
-      void badgeEl.offsetWidth;
+      if (previous > 0) {
+        badgeEl.classList.remove('overdue-badge-jiggle');
+        void badgeEl.offsetWidth;
+      }
       badgeEl.classList.add('overdue-badge-jiggle');
     }
   );

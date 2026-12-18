@@ -12,8 +12,12 @@ export function SearchPanel(props) {
   // handled by the toggle handler in App, before this panel goes inert.
   createEffect(
     () => props.expanded,
-    (expanded) => {
+    (expanded, previous) => {
       if (!controlsEl) return;
+      if (previous === undefined && !expanded) {
+        controlsEl.setAttribute('inert', '');
+        return;
+      }
       if (expanded) {
         controlsEl.removeAttribute('inert');
         controlsEl.style.height = '0px';

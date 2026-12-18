@@ -1,4 +1,4 @@
-import { createMemo, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { getChildId } from '../lib/identity.js';
 import { TIME_PILL_BASE_CLASS } from '../lib/time.js';
 import { ConfirmControl } from './ConfirmControl.jsx';
@@ -11,14 +11,6 @@ import {
 import { TimeLabel } from './time.jsx';
 
 export function ChildRow(props) {
-  const name = createMemo(() => childLabelName(props.child));
-  const code = createMemo(() => childCode(props.child));
-  const barStyle = createMemo(() => ({
-    ...locationGroupStyle(props.child),
-    width: '6px',
-    flexShrink: 0
-  }));
-
   return (
     <div
       class={[
@@ -28,12 +20,16 @@ export function ChildRow(props) {
     >
       <div
         class="rounded-l-lg"
-        style={barStyle()}
+        style={{
+          ...locationGroupStyle(props.child),
+          width: '6px',
+          flexShrink: 0
+        }}
         aria-hidden="true"
       ></div>
       <div class="flex-1 py-2.5 px-4 flex flex-col justify-center">
         <div class="font-bold text-gray-800 text-2xl mb-0">
-          {name()}
+          {childLabelName(props.child)}
           <Show when={props.child.source === 'manual'}>
             <img
               src={MANUAL_STAR_ICON_SRC}
@@ -43,7 +39,7 @@ export function ChildRow(props) {
           </Show>
         </div>
         <div class="flex justify-between items-center">
-          <div class="text-black text-xl">{code()}</div>
+          <div class="text-black text-xl">{childCode(props.child)}</div>
           <div class="flex items-center gap-3">
             <TimeLabel
               baseClass={TIME_PILL_BASE_CLASS}

@@ -1,10 +1,7 @@
-import { createMemo } from 'solid-js';
 import { getChildId } from '../lib/identity.js';
 import { CONFIRMED_ICON_SRC, childLabelName } from './rowShared.js';
 
 export function ConfirmControl(props) {
-  const name = createMemo(() => childLabelName(props.child));
-
   function onChange(event) {
     const input = event.currentTarget;
     // Rejected changes (for example a second click during an in-flight
@@ -24,7 +21,7 @@ export function ConfirmControl(props) {
       <input
         type="checkbox"
         class="sr-only child-confirmed-checkbox"
-        aria-label={`Mark ${name()} as confirmed`}
+        aria-label={`Mark ${childLabelName(props.child)} as confirmed`}
         data-child-id={getChildId(props.child)}
         data-planning-center-id={props.child.planning_center_id || ''}
         data-public-id={props.child.public_id || ''}
