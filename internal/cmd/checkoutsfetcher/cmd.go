@@ -678,7 +678,7 @@ loop:
 // getEventMutex returns the striped lock guarding the given event. Using
 // uint64 for the modulo avoids a negative index if eventID is ever negative.
 func (s *Service) getEventMutex(eventID int64) *sync.Mutex {
-	return &s.eventMutexStripes[uint64(eventID)%uint64(len(s.eventMutexStripes))]
+	return &s.eventMutexStripes[uint64(eventID)%uint64(len(s.eventMutexStripes))] //nolint:gosec // negative IDs wrap, but the modulo keeps the index in range.
 }
 
 // recordRetryFailure marks ev as having failed to fully resolve this cycle and
@@ -1123,14 +1123,14 @@ func getClients(db *sql.DB) (planningcenter.Client, checkin.Repo, location.Repo,
 
 			var locID string
 			if len(locations) > 0 {
-				loc := locations[rand.Intn(len(locations))]
+				loc := locations[rand.Intn(len(locations))] //nolint:gosec // mock data, not a security boundary.
 				locID = loc.PlanningCenterID
 			}
 
 			checkedOutAt := time.Now().UTC()
 			// The mock stamps FetchedAt a little after CheckedOutAt so the
 			// fetch-latency metric has meaningful data when run against the mock.
-			fetchedAt := checkedOutAt.Add(time.Duration(rand.Intn(15)) * time.Second)
+			fetchedAt := checkedOutAt.Add(time.Duration(rand.Intn(15)) * time.Second) //nolint:gosec // mock data, not a security boundary.
 
 			return []planningcenter.Checkout{
 				{

@@ -6,6 +6,15 @@ BIN_PATH := ./bin/$(BIN_NAME)
 ASSET_BUILD ?= 0
 ASSET_SCRIPT := go run ./cmd/assets
 
+# Go's -p (packages) and -parallel (tests within a package) both default to
+# GOMAXPROCS. Pass them explicitly so a caller's GOFLAGS cannot serialize the
+# gate, and so the parallelism is visible next to the target. CPUS is recursive
+# so `make help` never forks a shell to count cores it does not use.
+# Tests open isolated in-memory databases, so packages no longer share state.
+CPUS ?= $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+GO_TEST_PACKAGES ?= $(CPUS)
+GO_TEST_PARALLEL ?= $(CPUS)
+
 # help must be first so that it is the default.
 .PHONY: help
 help:
@@ -78,13 +87,32 @@ checkout-fetcher: build
 	mkdir -p $(dir $(KIDS_CHECKIN_DB_FILE)) && \
 	go tool godotenv $(BIN_PATH) checkout-fetcher --use-check-windows --service
 
+.PHONY: lint
+# Runs the checked-in .golangci.yml. Install once with:
+#   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+lint:
+	golangci-lint run
+	golangci-lint run --build-tags dev
+
+.PHONY: lint-js
+# Runs oxlint (configuration in .oxlintrc.json) over the frontend and
+# test-support JavaScript.
+lint-js:
+	npm run lint
+
+.PHONY: typecheck
+# Type-checks the shared frontend JavaScript against the checked-in
+# tsconfig.json (JavaScript with JSDoc, no emit).
+typecheck:
+	npm run typecheck
+
 .PHONY: test
 # Both tag sets are run. The dev-tagged packages hold every test for the
 # dev-only db-init command; without -tags dev those packages are skipped
 # entirely, which is how a few hundred lines of dbinit tests went unrun.
 test:
-	go tool godotenv go test ./...
-	go tool godotenv go test -tags dev ./...
+	go tool godotenv go test -p $(GO_TEST_PACKAGES) -parallel $(GO_TEST_PARALLEL) ./...
+	go tool godotenv go test -p $(GO_TEST_PACKAGES) -parallel $(GO_TEST_PARALLEL) -tags dev ./...
 	npm test
 
 .PHONY: test-conformance

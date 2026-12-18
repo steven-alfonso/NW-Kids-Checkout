@@ -51,7 +51,7 @@ func migrationsDir() string {
 // isRepoRoot reports whether dir is this module's root, so the Getwd walk-up
 // cannot mistake an unrelated directory's db/migrations for this repo's tree.
 func isRepoRoot(dir string) bool {
-	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod")) //nolint:gosec // dir comes from the Getwd walk, not user input.
 	if err != nil {
 		return false
 	}

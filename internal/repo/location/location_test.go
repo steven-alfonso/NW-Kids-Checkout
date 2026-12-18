@@ -12,6 +12,7 @@ import (
 )
 
 func Test_sqliteRepo_ListLocations(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -76,6 +77,7 @@ func Test_sqliteRepo_ListLocations(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateLocation(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -154,6 +156,7 @@ func Test_sqliteRepo_CreateLocation(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateLocation(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -199,6 +202,7 @@ func Test_sqliteRepo_UpdateLocation(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateLocation_NotFound(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -214,6 +218,7 @@ func Test_sqliteRepo_UpdateLocation_NotFound(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteLocation(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -238,6 +243,7 @@ func Test_sqliteRepo_DeleteLocation(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListLocationGroups(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -264,6 +270,7 @@ func Test_sqliteRepo_ListLocationGroups(t *testing.T) {
 }
 
 func Test_sqliteRepo_ListLocations_filter_by_multiple_IDs(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -319,6 +326,7 @@ func Test_sqliteRepo_ListLocations_filter_by_multiple_IDs(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateLocationGroup(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -337,6 +345,7 @@ func Test_sqliteRepo_CreateLocationGroup(t *testing.T) {
 }
 
 func Test_sqliteRepo_CreateLocationGroup_conflictReturnsCorrectID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -356,6 +365,7 @@ func Test_sqliteRepo_CreateLocationGroup_conflictReturnsCorrectID(t *testing.T) 
 }
 
 func Test_sqliteRepo_CreateLocation_conflictReturnsCorrectID(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -373,6 +383,7 @@ func Test_sqliteRepo_CreateLocation_conflictReturnsCorrectID(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateLocationGroup(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -391,6 +402,7 @@ func Test_sqliteRepo_UpdateLocationGroup(t *testing.T) {
 }
 
 func Test_sqliteRepo_UpdateLocationGroup_not_found(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -401,6 +413,7 @@ func Test_sqliteRepo_UpdateLocationGroup_not_found(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteLocationGroup_in_use(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)
@@ -422,6 +435,7 @@ func Test_sqliteRepo_DeleteLocationGroup_in_use(t *testing.T) {
 }
 
 func Test_sqliteRepo_DeleteLocationGroup_unused(t *testing.T) {
+	t.Parallel()
 	testDB, cleanup, err := db.PrepareTestDB()
 	require.NoError(t, err, "Failed to prepare test DB")
 	t.Cleanup(cleanup)

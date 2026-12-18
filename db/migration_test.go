@@ -29,7 +29,11 @@ func applyMigrationsUpTo(t *testing.T, db *sql.DB, exclude string) {
 }
 
 func TestMigration_GuestFamilyModel_RoundTrip(t *testing.T) {
-	db, err := sql.Open("sqlite3", "file::memory:?cache=shared&_foreign_keys=on")
+	t.Parallel()
+
+	// A named in-memory database so this test does not share schemas with the
+	// other migration tests when they run in parallel.
+	db, err := sql.Open("sqlite3", "file:migration_roundtrip?mode=memory&cache=shared&_foreign_keys=on")
 	require.NoError(t, err)
 	defer db.Close()
 
@@ -146,6 +150,8 @@ func TestMigration_GuestFamilyModel_RoundTrip(t *testing.T) {
 // either no-ops or fails. The behavioral round trip is covered by
 // TestMigration_GuestFamilyModel_RoundTrip; this guards the migration's shape.
 func TestMigration_GuestFamilyModel_NoRedundantAlterTable(t *testing.T) {
+	t.Parallel()
+
 	upSQL, err := os.ReadFile("migrations/20260906164308_add_guest_family_model.up.sqlite")
 	require.NoError(t, err)
 
@@ -154,7 +160,9 @@ func TestMigration_GuestFamilyModel_NoRedundantAlterTable(t *testing.T) {
 }
 
 func TestMigration_GuestFamilyModel_BlankNameBackfill(t *testing.T) {
-	db, err := sql.Open("sqlite3", "file::memory:?cache=shared&_foreign_keys=on")
+	t.Parallel()
+
+	db, err := sql.Open("sqlite3", "file:migration_blank_names?mode=memory&cache=shared&_foreign_keys=on")
 	require.NoError(t, err)
 	defer db.Close()
 

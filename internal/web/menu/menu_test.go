@@ -11,6 +11,7 @@ import (
 )
 
 func TestFor(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		authenticated bool
@@ -37,6 +38,7 @@ func TestFor(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			items := For(tt.authenticated, tt.role)
 			ids := make([]string, len(items))
 			for i, item := range items {
@@ -48,6 +50,7 @@ func TestFor(t *testing.T) {
 }
 
 func TestRenderHTML(t *testing.T) {
+	t.Parallel()
 	html, err := RenderHTML(true, "admin")
 	require.NoError(t, err)
 	require.Contains(t, html, `id="manual-checkins-link"`)
@@ -63,6 +66,7 @@ func TestRenderHTML(t *testing.T) {
 }
 
 func TestPageHTMLUsesMenuPlaceholder(t *testing.T) {
+	t.Parallel()
 	paths := []string{
 		"pages/home/index.html",
 		"pages/checkoutsv1/checkouts.html",
@@ -70,6 +74,7 @@ func TestPageHTMLUsesMenuPlaceholder(t *testing.T) {
 	}
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
+			t.Parallel()
 			f, err := static.EmbeddedFS.Open(path)
 			require.NoError(t, err)
 			defer f.Close()
@@ -83,6 +88,7 @@ func TestPageHTMLUsesMenuPlaceholder(t *testing.T) {
 }
 
 func TestRenderedMenuFitsPlaceholder(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"", "user", "admin"} {
 		html, err := RenderHTML(role != "", role)
 		require.NoError(t, err)

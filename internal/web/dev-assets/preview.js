@@ -8,6 +8,9 @@
 // The page owns the reactive store. This file only supplies the demo rows and
 // dispatches them as a custom event, so no demo data ships in the production
 // bundle.
+//
+// Global dev helper: called from the browser console and from preview.test.js.
+// oxlint-disable-next-line no-unused-vars
 function loadPreviewData() {
     const ago = (minutes) => Date.now() - minutes * 60 * 1000;
     const data = [

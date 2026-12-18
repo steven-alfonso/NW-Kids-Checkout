@@ -33,8 +33,8 @@ func (controller *Controller) RegisterRoutes(app *fiber.App) {
 
 	adminGroup := app.Group("/v1/admin/location_groups")
 	adminGroup.Use(middleware.AuthRequired(controller.sessionStore, "admin"))
-	adminGroup.Post("", controller.PostCreateLocationGroup)
-	adminGroup.Patch("/:id", controller.PatchUpdateLocationGroup)
+	adminGroup.Post("", middleware.RequireJSON(), controller.PostCreateLocationGroup)
+	adminGroup.Patch("/:id", middleware.RequireJSON(), controller.PatchUpdateLocationGroup)
 	adminGroup.Delete("/:id", controller.DeleteLocationGroup)
 }
 

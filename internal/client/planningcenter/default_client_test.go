@@ -15,6 +15,7 @@ import (
 )
 
 func Test_defaultClient_GetCheckoutsForEvent_Fake(t *testing.T) {
+	t.Parallel()
 	checkedOutAt := time.Now().UTC().Add(-1 * time.Minute).Round(time.Second)
 	var requestCount atomic.Int64
 
@@ -50,6 +51,7 @@ func Test_defaultClient_GetCheckoutsForEvent_Fake(t *testing.T) {
 }
 
 func Test_defaultClient_GetCheckoutsForEvent_paginatesBeyondLegacyTenPageCap(t *testing.T) {
+	t.Parallel()
 	const (
 		rowsPerPage = 25
 		totalPages  = 12 // > 10, the legacy silent cap, ~250 checkouts
@@ -100,6 +102,7 @@ func Test_defaultClient_GetCheckoutsForEvent_paginatesBeyondLegacyTenPageCap(t *
 }
 
 func Test_defaultClient_GetCheckoutsForEvent_nonTerminatingPagination_returnsError(t *testing.T) {
+	t.Parallel()
 	checkedOutAt := time.Now().UTC().Add(-5 * time.Minute).Round(time.Second)
 
 	var server *httptest.Server
@@ -126,10 +129,10 @@ func Test_defaultClient_GetCheckoutsForEvent_nonTerminatingPagination_returnsErr
 }
 
 func Test_defaultClient_GetEventByID(t *testing.T) {
+	t.Parallel()
 	var requestCount atomic.Int64
 
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 
 		w.Header().Set("Content-Type", "application/vnd.api+json")
@@ -153,6 +156,7 @@ func Test_defaultClient_GetEventByID(t *testing.T) {
 }
 
 func Test_defaultClient_GetEventByID_EmptyID(t *testing.T) {
+	t.Parallel()
 	client := &defaultClient{
 		httpClient: http.DefaultClient,
 		baseURL:    "http://example.com",
@@ -165,6 +169,7 @@ func Test_defaultClient_GetEventByID_EmptyID(t *testing.T) {
 }
 
 func Test_defaultClient_GetEvents_EmptyNext(t *testing.T) {
+	t.Parallel()
 	var requestCount atomic.Int64
 
 	var server *httptest.Server
@@ -196,6 +201,7 @@ func Test_defaultClient_GetEvents_EmptyNext(t *testing.T) {
 }
 
 func Test_defaultClient_GetEventsFromNextURL(t *testing.T) {
+	t.Parallel()
 	var requestCount atomic.Int64
 
 	var server *httptest.Server
@@ -228,6 +234,7 @@ func Test_defaultClient_GetEventsFromNextURL(t *testing.T) {
 }
 
 func Test_defaultClient_GetEventsFromNextURL_EmptyURL(t *testing.T) {
+	t.Parallel()
 	client := &defaultClient{
 		httpClient: http.DefaultClient,
 		baseURL:    "http://example.com",
@@ -240,6 +247,7 @@ func Test_defaultClient_GetEventsFromNextURL_EmptyURL(t *testing.T) {
 }
 
 func Test_getFilteredResults(t *testing.T) {
+	t.Parallel()
 	t1 := time.Now().Add(-10 * time.Minute)
 	t2 := t1.Add(1 * time.Second)
 	t3 := t2.Add(1 * time.Second)
@@ -406,6 +414,7 @@ func Test_getFilteredResults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			gotData, gotDone := getFilteredResults(tt.args.decoded, tt.args.checkedOutOnOrAfter, tt.args.limit)
 			for i := range gotData {
 				assert.False(t, gotData[i].FetchedAt.IsZero())

@@ -12,6 +12,7 @@ import (
 )
 
 func TestGuestRoutesAreNotRegistered(t *testing.T) {
+	t.Parallel()
 	app := fiber.New()
 	registerRoutes(app, nil, session.New(), nil)
 
