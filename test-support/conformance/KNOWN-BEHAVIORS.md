@@ -27,6 +27,12 @@ commit.
 - **Some rows cannot be confirmed.** A manual check-in without a `public_id`,
   or a row whose `source` is neither `planning_center` nor `manual`, sends no
   PATCH; the checkbox reverts and an error/warning is logged.
+- **Losing connectivity looks like a failed poll.** There is no offline
+  detection, banner, retry, or mutation queue. Every poll fails the same way,
+  the board is replaced with the error text, the badge hides on the next
+  clock tick, an open overdue sheet keeps its frozen rows, and a confirmation
+  clicked offline reverts silently and is lost. The next successful poll
+  rebuilds the board from server truth.
 - **Polling does not pause when the tab is hidden.** The 3s interval keeps
   running. A replacement may choose to pause on `visibilitychange`, but that
   would be a behavior change and needs its own decision. Not covered by this

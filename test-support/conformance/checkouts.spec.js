@@ -22,8 +22,19 @@ import {
   visibleChildRows
 } from './selectors.js';
 
-async function openBoard(page, testInfo, { state = createState(), query = '' } = {}) {
+async function openBoard(
+  page,
+  testInfo,
+  { state = createState(), query = '', config = null } = {}
+) {
   const api = await installFakeApi(page, state);
+  if (config) {
+    // The Go handler injects NWKidsConfig into the real page. Mirror that
+    // here so config-dependent URL handling is observable in this suite.
+    await page.addInitScript((injected) => {
+      window.NWKidsConfig = injected;
+    }, config);
+  }
   await page.clock.install({ time: BASE_TIME });
   // Pause before navigation so the initial render observes BASE_TIME. The
   // vanilla page bootstraps synchronously; a replacement that needs timers to
@@ -1225,5 +1236,190 @@ test.describe('timezone', () => {
     await openBoard(page, testInfo);
     await expect(visibleChildRows(page)).toHaveCount(7);
     await expect(page.locator('#current-time')).toHaveText('07:00');
+  });
+});
+
+test.describe('connectivity loss and recovery', () => {
+  test('stays in the error state through a sustained outage and recovers', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    api.setOffline(true);
+    await pollOnce(page);
+    await expect(visibleChildRows(page)).toHaveCount(0);
+    await expect(page.locator('#children-list')).toContainText(
+      'Error loading data. Please try again.'
+    );
+    // The badge is hidden by the next clock tick once the poll has failed.
+    await page.clock.runFor(1000);
+    await expect(page.locator('#overdue-badge')).toBeHidden();
+
+    await pollOnce(page);
+    await expect(page.locator('#children-list')).toContainText(
+      'Error loading data. Please try again.'
+    );
+
+    api.setOffline(false);
+    await pollOnce(page);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+  });
+
+  test('keeps the open overdue sheet populated through an outage', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+    await openOverdueSheet(page);
+    expect(await overdueIds(page)).toEqual(['pc:overdue', 'pc:late']);
+
+    api.setOffline(true);
+    await pollOnce(page);
+    await expect(page.locator('#children-list')).toContainText(
+      'Error loading data. Please try again.'
+    );
+    expect(await overdueIds(page)).toEqual(['pc:overdue', 'pc:late']);
+
+    const late = api.state.children.find(
+      (child) => child.planning_center_id === 'late'
+    );
+    late.last_name = 'Recovered';
+    api.setOffline(false);
+    await pollOnce(page);
+    await expect(overdueRow(page, 'pc:late')).toContainText('Late Recovered');
+  });
+
+  test('reverts a confirmation made while offline and does not persist it', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    api.setOffline(true);
+    await childLabel(page, 'pc:fresh').click();
+    await expect(childLabel(page, 'pc:fresh')).toHaveAttribute(
+      'data-confirmed-state',
+      'unconfirmed'
+    );
+    await expect(childCheckbox(page, 'pc:fresh')).not.toBeChecked();
+
+    api.setOffline(false);
+    await pollOnce(page);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+    await expect(childLabel(page, 'pc:fresh')).toHaveAttribute(
+      'data-confirmed-state',
+      'unconfirmed'
+    );
+  });
+
+  test('shows the error state when the first poll fails and recovers', async ({
+    page
+  }, testInfo) => {
+    const state = createState({ checkoutsStatus: 500 });
+    const api = await openBoard(page, testInfo, { state });
+    await expect(visibleChildRows(page)).toHaveCount(0);
+    await expect(page.locator('#children-list')).toContainText(
+      'Error loading data. Please try again.'
+    );
+
+    api.state.checkoutsStatus = 200;
+    await pollOnce(page);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+  });
+
+  test('waits out a slow poll without duplicating rows', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    const release = api.holdPolls();
+    await page.clock.runFor(3000);
+    await page.clock.runFor(3000);
+    release();
+
+    await expect(visibleChildRows(page)).toHaveCount(7);
+    await pollOnce(page);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+  });
+
+  test('redirects to login when the session expires on a poll', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    api.state.checkoutsStatus = 401;
+    await Promise.all([
+      page.waitForURL(/\/login\?next=/),
+      pollOnce(page)
+    ]);
+    expect(page.url()).toContain(
+      `next=${encodeURIComponent(testInfo.project.metadata.pagePath)}`
+    );
+  });
+});
+
+test.describe('invalid URL windows with the server config injected', () => {
+  const config = {
+    maxCheckedOutAfterMs: 86400000,
+    maxLimit: 1000,
+    defaultLimit: 100,
+    checkedOutAfterBypass: false
+  };
+
+  test('drops a checked_out_after the API would reject', async ({
+    page
+  }, testInfo) => {
+    const api = await openBoard(page, testInfo, {
+      query: '?checked_out_after=-9999h',
+      config
+    });
+    await expect(visibleChildRows(page)).toHaveCount(7);
+    const params = new URLSearchParams(api.lastPollRequest().search);
+    expect(params.has('checked_out_after')).toBe(false);
+  });
+
+  test('prompts once to fix an invalid limit and polls with the safe value', async ({
+    page
+  }, testInfo) => {
+    const messages = [];
+    page.on('dialog', async (dialog) => {
+      messages.push(dialog.message());
+      await dialog.accept();
+    });
+    const api = await openBoard(page, testInfo, {
+      query: '?limit=abc',
+      config
+    });
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('limit=abc');
+    expect(messages[0]).toContain('100');
+    expect(new URLSearchParams(api.lastPollRequest().search).get('limit')).toBe(
+      '100'
+    );
+    expect(new URL(page.url()).searchParams.get('limit')).toBe('100');
+  });
+
+  test('loses search and hide-confirmed on reload but keeps the group filter', async ({
+    page
+  }, testInfo) => {
+    await openBoard(page, testInfo);
+    await expect(visibleChildRows(page)).toHaveCount(7);
+
+    await openSearch(page);
+    await page.locator('#search-input').fill('fresh');
+    await expect(visibleChildRows(page)).toHaveCount(1);
+    await toggleHideConfirmed(page);
+    await groupCheckbox(page, 2).uncheck();
+    expect(new URL(page.url()).searchParams.get('location_group_id')).toBe('1');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(visibleChildRows(page)).toHaveCount(5);
+    await expect(page.locator('#search-input')).toHaveValue('');
+    await expect(page.locator('#hide-confirmed-toggle')).not.toBeChecked();
   });
 });
