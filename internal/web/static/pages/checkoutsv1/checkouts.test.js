@@ -1090,6 +1090,39 @@ describe('checkoutsv1/checkouts', () => {
         expect(badge.classList.contains('overdue-badge-jiggle')).toBe(false);
     });
 
+    it('jiggles without a reflow on first show and restarts when the class remains', async () => {
+        const w = overdueBadgeWindow();
+        w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+        await new Promise(r=>setTimeout(r,10));
+
+        const badge = w.document.getElementById('overdue-badge');
+        let reads = 0;
+        Object.defineProperty(badge, 'offsetWidth', {
+            configurable: true,
+            get() { reads += 1; return 0; }
+        });
+
+        // First show: the class is absent, so no forced reflow is needed.
+        w.__test.setChildrenData([overdueChild('a', 6)]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+        expect(reads).toBe(0);
+
+        // Count falls to zero while the animation class remains in place.
+        w.__test.setChildrenData([]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('hidden')).toBe(true);
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+
+        // Overdue returns: the class is already present, so restart must reflow.
+        reads = 0;
+        w.__test.setChildrenData([overdueChild('b', 7)]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('hidden')).toBe(false);
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+        expect(reads).toBe(1);
+    });
+
     it('closes the overdue sheet when clicking the backdrop', async () => {
         const w = overdueBadgeWindow();
         w.document.dispatchEvent(new w.Event('DOMContentLoaded'));

@@ -375,7 +375,7 @@ function jiggleOverdueBadge(restart = false) {
     // Restarting an animation already on screen needs a reflow. On the initial
     // 0 -> N appearance the class is absent, so adding it is enough and the
     // read of offsetWidth is a forced synchronous layout we can skip.
-    if (restart) {
+    if (restart || dom.overdueBadge.classList.contains('overdue-badge-jiggle')) {
         dom.overdueBadge.classList.remove('overdue-badge-jiggle');
         void dom.overdueBadge.offsetWidth;
     }
