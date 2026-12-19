@@ -666,7 +666,8 @@ func TestController_Checkouts_filter_validation(t *testing.T) {
 		assert.Equal(t, fiber.StatusOK, resp.StatusCode)
 	})
 
-	// checkoutsv1/checkouts.js sends limit=100 on every poll.
+	// The checkouts page (internal/web/src/checkouts-solid) sends limit=100
+	// on every poll.
 	t.Run("limit=100 used by the checkouts page is accepted", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/v1/checkins/checkouts?limit=100", nil)
 		req.Header.Set("Accept", "application/json")
@@ -699,7 +700,7 @@ func TestController_Checkouts_filter_validation(t *testing.T) {
 		return payload.Limit
 	}
 
-	// checkoutsv1/checkouts.js sends limit=100 on every poll; an omitted limit
+	// The checkouts page sends limit=100 on every poll; an omitted limit
 	// must get the same bound rather than the whole table.
 	t.Run("omitted limit defaults to 100", func(t *testing.T) {
 		assert.Equal(t, 100, decodeLimit(t, "/filter"))

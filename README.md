@@ -176,6 +176,13 @@ Build the tailwind.css file:
 npm run build:css
 ```
 
+The checkouts page is a SolidJS 2 + Vite spike (draft comparison
+implementation, not the production page). Its bundle is committed at
+`internal/web/static/dist/solid/checkouts.js`; rebuild it with
+`npm run build:checkouts-solid` after changing
+`internal/web/src/checkouts-solid/`. CI fails when the committed bundle is
+stale.
+
 ### Running tests
 
 To run the test suite, use the `test` target:

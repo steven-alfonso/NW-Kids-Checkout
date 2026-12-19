@@ -7,24 +7,34 @@
     "lint": "oxlint",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:conformance": "playwright test",
-    "test:app": "playwright test --config playwright.app.config.js",
+    "test:conformance": "npm run build:checkouts-solid && playwright test",
+    "test:app": "npm run build:checkouts-solid && playwright test --config playwright.app.config.mjs",
     "build:css": "tailwindcss -i internal/web/tailwind.input.css -o internal/web/static/css/tailwind.css --minify",
-    "watch:css": "tailwindcss -i internal/web/tailwind.input.css -o internal/web/static/css/tailwind.css --watch"
+    "watch:css": "tailwindcss -i internal/web/tailwind.input.css -o internal/web/static/css/tailwind.css --watch",
+    "build:checkouts-solid": "vite build --config vite.config.mjs",
+    "watch:checkouts-solid": "vite build --config vite.config.mjs --watch",
+    "bench": "npm run build:checkouts-solid && node benchmarks/checkouts-bench.mjs --name=solid --bundle=internal/web/static/dist/solid/checkouts.js",
+    "bench:cpu4": "npm run build:checkouts-solid && node benchmarks/checkouts-bench.mjs --name=solid-cpu4 --bundle=internal/web/static/dist/solid/checkouts.js --cpu=4"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
+    "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/cli": "4.2.2",
     "jsdom": "^24.0.0",
     "oxlint": "^1.96.0",
     "tailwindcss": "4.2.2",
     "typescript": "^7.0.2",
+    "vite": "8.3.5",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "@solidjs/web": "2.0.5",
+    "solid-js": "2.0.5"
   }
 }
