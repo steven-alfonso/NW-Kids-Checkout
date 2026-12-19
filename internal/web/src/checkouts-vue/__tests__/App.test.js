@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import App from '../App.vue';
+import { reuseUnchangedChildren } from '../composables/useCheckouts.js';
 
 const BASE = Date.parse('2026-01-15T12:00:00Z');
 const MINUTE = 60 * 1000;
@@ -285,6 +286,83 @@ describe('checkouts App', () => {
     expect(header.hasAttribute('inert')).toBe(false);
     expect(board.hasAttribute('inert')).toBe(false);
     expect(badge.hasAttribute('inert')).toBe(false);
+
+    app.unmount();
+  });
+
+  it('reuses rows with unchanged rendered fields across polls', () => {
+    const previous = [
+      child({ planning_center_id: 'a' }),
+      child({ planning_center_id: 'b' })
+    ];
+    const identical = [
+      child({ planning_center_id: 'a' }),
+      child({ planning_center_id: 'b' })
+    ];
+    const merged = reuseUnchangedChildren(previous, identical);
+    expect(merged).not.toBe(previous);
+    expect(merged[0]).toBe(previous[0]);
+    expect(merged[1]).toBe(previous[1]);
+
+    const renamed = [
+      child({ planning_center_id: 'a', first_name: 'Grace' }),
+      identical[1]
+    ];
+    const changed = reuseUnchangedChildren(previous, renamed);
+    expect(changed[0]).toBe(renamed[0]);
+    expect(changed[1]).toBe(previous[1]);
+  });
+
+  it('only reflows to restart an existing badge jiggle and drops it on zero', async () => {
+    installFetch(() => []);
+    const app = mountApp();
+    await flush();
+
+    const badge = document.getElementById('overdue-badge');
+    let reads = 0;
+    let classAtRead = null;
+    Object.defineProperty(badge, 'offsetWidth', {
+      configurable: true,
+      get() {
+        reads += 1;
+        classAtRead = badge.classList.contains('overdue-badge-jiggle');
+        return 0;
+      }
+    });
+    const preview = (payload) =>
+      window.dispatchEvent(
+        new CustomEvent('checkouts-preview', { detail: payload })
+      );
+
+    preview([child({ planning_center_id: 'overdue' })]);
+    await flush();
+    expect(badge.classList.contains('hidden')).toBe(false);
+    expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+    expect(reads).toBe(0);
+
+    preview([
+      child({ planning_center_id: 'overdue' }),
+      child({
+        planning_center_id: 'late',
+        checked_out_at: new Date(BASE - 7 * MINUTE).toISOString()
+      })
+    ]);
+    await flush();
+    expect(reads).toBe(1);
+    expect(classAtRead).toBe(false);
+    expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+
+    preview([]);
+    await flush();
+    expect(badge.classList.contains('hidden')).toBe(true);
+    expect(badge.classList.contains('overdue-badge-jiggle')).toBe(false);
+
+    reads = 0;
+    preview([child({ planning_center_id: 'again' })]);
+    await flush();
+    expect(badge.classList.contains('hidden')).toBe(false);
+    expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+    expect(reads).toBe(0);
 
     app.unmount();
   });

@@ -40,7 +40,7 @@ function sameChildFields(a, b) {
 
 // A poll rebuilds every row object even when only one child changed. Reusing
 // the previous object for unchanged rows lets Vue skip those child components.
-function reuseUnchangedChildren(previous, next) {
+export function reuseUnchangedChildren(previous, next) {
   if (previous.length === 0) return next;
   const byId = new Map();
   for (const child of previous) {
