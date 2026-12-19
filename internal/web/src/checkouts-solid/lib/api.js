@@ -37,14 +37,17 @@ export function prepareChildren(data) {
   return sortChildren(addCheckedOutTimestamps(normalizeCheckoutsResponse(data)));
 }
 
+export function isChildOverdue(child, isConfirmed, nowMs) {
+  if (!child.checked_out_at_ms) return false;
+  if (isConfirmed(child)) return false;
+  return nowMs - child.checked_out_at_ms >= OVERDUE_MINUTES * 60 * 1000;
+}
+
 export function countOverdueChildren(children, isConfirmed, nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : Date.now();
-  const cutoff = OVERDUE_MINUTES * 60 * 1000;
   let count = 0;
   for (const child of children) {
-    if (!child.checked_out_at_ms) continue;
-    if (isConfirmed(child)) continue;
-    if (now - child.checked_out_at_ms >= cutoff) count += 1;
+    if (isChildOverdue(child, isConfirmed, now)) count += 1;
   }
   return count;
 }
@@ -52,10 +55,7 @@ export function countOverdueChildren(children, isConfirmed, nowMs) {
 // children is already ordered newest-first, so filtering preserves the order.
 export function getOverdueChildren(children, isConfirmed, nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : Date.now();
-  const cutoff = OVERDUE_MINUTES * 60 * 1000;
-  return children.filter((child) => {
-    if (!child.checked_out_at_ms) return false;
-    if (isConfirmed(child)) return false;
-    return now - child.checked_out_at_ms >= cutoff;
-  });
+  return children.filter((child) =>
+    isChildOverdue(child, isConfirmed, now)
+  );
 }

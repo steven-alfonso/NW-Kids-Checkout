@@ -10,8 +10,7 @@ import { Portal } from '@solidjs/web';
 import { ClockContext } from './clock.js';
 import {
   CONFIRM_OVERRIDE_TTL_MS,
-  FLASH_RESET_DELAY_MS,
-  OVERDUE_MINUTES
+  FLASH_RESET_DELAY_MS
 } from './lib/time.js';
 import {
   compareByCheckoutId,
@@ -22,7 +21,8 @@ import {
 import {
   countOverdueChildren,
   prepareChildren,
-  getOverdueChildren
+  getOverdueChildren,
+  isChildOverdue
 } from './lib/api.js';
 import {
   buildLocationGroupSearch,
@@ -158,13 +158,10 @@ export function App(props) {
     // materialising and sorting liveOverdue while the sheet is closed.
     const ids = new Set(snapshot);
     const now = nowMs();
-    const cutoff = OVERDUE_MINUTES * 60 * 1000;
     let count = 0;
     for (const child of children()) {
       if (!ids.has(getChildId(child))) continue;
-      if (!child.checked_out_at_ms) continue;
-      if (isConfirmed(child)) continue;
-      if (now - child.checked_out_at_ms >= cutoff) count += 1;
+      if (isChildOverdue(child, isConfirmed, now)) count += 1;
     }
     return count;
   });
@@ -754,8 +751,12 @@ export function App(props) {
   createEffect(
     () => overdueCount(),
     (count, previous) => {
-      if (previous === undefined || count <= previous || !badgeEl) return;
-      if (previous > 0 || badgeEl.classList.contains('overdue-badge-jiggle')) {
+      if (!badgeEl) return;
+      if (previous === undefined || count <= previous) {
+        if (count === 0) badgeEl.classList.remove('overdue-badge-jiggle');
+        return;
+      }
+      if (previous > 0) {
         badgeEl.classList.remove('overdue-badge-jiggle');
         void badgeEl.offsetWidth;
       }
@@ -775,6 +776,7 @@ export function App(props) {
     setOverridesMap(new Map());
     setSnapshotIds([]);
     setPollFailed(false);
+    badgeEl?.classList.remove('overdue-badge-jiggle');
     if (overdueOpen()) closeOverdueSheet();
   }
 

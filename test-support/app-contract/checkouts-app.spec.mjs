@@ -157,3 +157,56 @@ test('wipes rows and redirects when a bfcache restore finds no session', async (
     `next=${encodeURIComponent(testInfo.project.metadata.pagePath)}`
   );
 });
+
+test('removes the badge jiggle on zero and only reflows to restart a visible animation', async ({
+  page
+}, testInfo) => {
+  await openBoard(page, testInfo);
+  const badge = page.locator('#overdue-badge');
+  const preview = (children) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent('checkouts-preview', { detail }));
+    }, children);
+
+  const previewChildren = defaultChildren();
+  const noOverdue = previewChildren.filter(
+    (child) => child.planning_center_id === 'fresh'
+  );
+  const oneOverdue = previewChildren.filter(
+    (child) => child.planning_center_id === 'overdue'
+  );
+  const twoOverdue = previewChildren.filter((child) =>
+    ['overdue', 'late'].includes(child.planning_center_id)
+  );
+
+  await preview(noOverdue);
+  await expect(badge).toBeHidden();
+  await expect(badge).not.toHaveClass(/overdue-badge-jiggle/);
+
+  await page.evaluate(() => {
+    const element = document.getElementById('overdue-badge');
+    window.__jiggleReads = 0;
+    window.__jiggleClassAtRead = [];
+    Object.defineProperty(element, 'offsetWidth', {
+      configurable: true,
+      get() {
+        window.__jiggleReads += 1;
+        window.__jiggleClassAtRead.push(
+          element.classList.contains('overdue-badge-jiggle')
+        );
+        return 0;
+      }
+    });
+  });
+
+  await preview(oneOverdue);
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveClass(/overdue-badge-jiggle/);
+  expect(await page.evaluate(() => window.__jiggleReads)).toBe(0);
+
+  await preview(twoOverdue);
+  await expect(badge).toHaveText('2 overdue. Tap to view');
+  await expect(badge).toHaveClass(/overdue-badge-jiggle/);
+  expect(await page.evaluate(() => window.__jiggleReads)).toBe(1);
+  expect(await page.evaluate(() => window.__jiggleClassAtRead)).toEqual([false]);
+});

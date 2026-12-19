@@ -4,7 +4,12 @@ import {
   getChildSignature,
   reconcileChildren
 } from '../identity.js';
-import { getOverdueChildren, prepareChildren } from '../api.js';
+import {
+  countOverdueChildren,
+  getOverdueChildren,
+  isChildOverdue,
+  prepareChildren
+} from '../api.js';
 import {
   buildLocationGroupSearch,
   filterVisibleChildren,
@@ -97,13 +102,33 @@ describe('api', () => {
       }),
       child({ planning_center_id: 'fresh', checked_out_at: '2026-01-01T00:09:00Z' })
     ]);
+    const isConfirmed = (row) => Boolean(row.checked_out_confirmed_at);
     expect(
-      getOverdueChildren(
-        rows,
-        (row) => Boolean(row.checked_out_confirmed_at),
-        now
-      ).map(getChildId)
+      getOverdueChildren(rows, isConfirmed, now).map(getChildId)
     ).toEqual(['pc:overdue']);
+  });
+
+  it('counts the same overdue rows that the drawer lists', () => {
+    const now = Date.parse('2026-01-01T00:10:00Z');
+    const rows = prepareChildren([
+      child({ planning_center_id: 'overdue', checked_out_at: '2026-01-01T00:05:00Z' }),
+      child({ planning_center_id: 'almost', checked_out_at: '2026-01-01T00:05:01Z' }),
+      child({
+        planning_center_id: 'confirmed',
+        checked_out_at: '2026-01-01T00:00:00Z',
+        checked_out_confirmed_at: '2026-01-01T00:01:00Z'
+      }),
+      child({ planning_center_id: 'missing', checked_out_at: null })
+    ]);
+    const isConfirmed = (row) => Boolean(row.checked_out_confirmed_at);
+    expect(getOverdueChildren(rows, isConfirmed, now).map(getChildId)).toEqual([
+      'pc:overdue'
+    ]);
+    expect(countOverdueChildren(rows, isConfirmed, now)).toBe(1);
+    expect(countOverdueChildren([], isConfirmed, now)).toBe(0);
+    expect(isChildOverdue({ checked_out_at_ms: now - 5 * 60_000 }, () => false, now)).toBe(true);
+    expect(isChildOverdue({ checked_out_at_ms: now - 5 * 60_000 + 1 }, () => false, now)).toBe(false);
+    expect(isChildOverdue({ checked_out_at_ms: now - 6 * 60_000 }, () => true, now)).toBe(false);
   });
 });
 
