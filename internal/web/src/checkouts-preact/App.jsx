@@ -769,7 +769,7 @@ export function App() {
     const badge = badgeRef.current;
     // Only restarting an animation already on screen needs a reflow. The first
     // 0 -> N appearance just adds the class.
-    if (previous > 0) {
+    if (previous > 0 || badge.classList.contains('overdue-badge-jiggle')) {
       badge.classList.remove('overdue-badge-jiggle');
       void badge.offsetWidth;
     }
