@@ -192,6 +192,21 @@ describe('checkoutsv1/checkouts', () => {
         expect(html).toContain('2 min ago');
     });
 
+    it('renders child card markup without whitespace text nodes', () => {
+        const window = loadWindow();
+        const container = window.document.createElement('div');
+        container.innerHTML = window.renderChildren([pcChild('a'), pcChild('b')], Date.now());
+
+        expect(container.children).toHaveLength(2);
+        const walker = window.document.createTreeWalker(container, window.NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) textNodes.push(walker.currentNode);
+        expect(textNodes.length).toBeGreaterThan(0);
+        for (const node of textNodes) {
+            expect(node.nodeValue.trim()).not.toBe('');
+        }
+    });
+
     it('steps pill color green to yellow at 4 min and red at 8 min', () => {
         const window = loadWindow();
         const base = 1000;
@@ -1088,6 +1103,117 @@ describe('checkoutsv1/checkouts', () => {
         w.__test.setChildrenData([overdueChild('a', 6)]);
         w.updateOverdueUI();
         expect(badge.classList.contains('overdue-badge-jiggle')).toBe(false);
+    });
+
+    it('jiggles without a reflow on first show and only reflows to restart an existing animation', async () => {
+        const w = overdueBadgeWindow();
+        w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+        await new Promise(r=>setTimeout(r,10));
+
+        const badge = w.document.getElementById('overdue-badge');
+        let reads = 0;
+        let classAtRead = null;
+        Object.defineProperty(badge, 'offsetWidth', {
+            configurable: true,
+            get() {
+                reads += 1;
+                classAtRead = badge.classList.contains('overdue-badge-jiggle');
+                return 0;
+            }
+        });
+
+        // First show: the class is absent, so no forced reflow is needed.
+        w.__test.setChildrenData([overdueChild('a', 6)]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+        expect(reads).toBe(0);
+
+        // Count falls to zero: the badge is hidden and the class is dropped.
+        w.__test.setChildrenData([]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('hidden')).toBe(true);
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(false);
+
+        // Overdue returns: the class was dropped while hidden, so showing it
+        // again must not read offsetWidth.
+        reads = 0;
+        w.__test.setChildrenData([overdueChild('b', 7)]);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('hidden')).toBe(false);
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+        expect(reads).toBe(0);
+
+        // A visible count increase restarts the animation: remove the class
+        // first, force the reflow, then re-add it.
+        reads = 0;
+        classAtRead = null;
+        w.__test.setChildrenData([overdueChild('b', 7), overdueChild('c', 8)]);
+        w.updateOverdueUI();
+        expect(reads).toBe(1);
+        expect(classAtRead).toBe(false);
+        expect(badge.classList.contains('overdue-badge-jiggle')).toBe(true);
+    });
+
+    it('reports the same overdue count on the closed badge and in the drawer', async () => {
+        const w = overdueBadgeWindow();
+        w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+        await new Promise(r=>setTimeout(r,10));
+
+        const badge = w.document.getElementById('overdue-badge');
+        w.__test.setChildrenData([overdueChild('a', 6)]);
+        w.updateOverdueUI();
+        expect(badge.textContent).toContain('1 overdue');
+        expect(w.getOverdueChildren()).toHaveLength(1);
+
+        // A confirmation override removes the child from both surfaces.
+        w.__test.setConfirmationOverride('pc:a', true);
+        w.updateOverdueUI();
+        expect(badge.classList.contains('hidden')).toBe(true);
+        expect(w.getOverdueChildren()).toHaveLength(0);
+
+        w.openOverdueSheet();
+        w.updateOverdueUI();
+        expect(w.document.querySelectorAll('#overdue-sheet-list .child-time')).toHaveLength(0);
+        expect(w.getOverdueChildren()).toHaveLength(0);
+        w.closeOverdueSheet();
+    });
+
+    it('does not mutate the DOM on a steady-state 1s tick', async () => {
+        const w = overdueBadgeWindow();
+        w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+        await new Promise(r=>setTimeout(r,10));
+
+        const fixedMs = Date.now();
+        const RealDate = w.Date;
+        class FixedDate extends RealDate {
+            constructor(...args) {
+                if (args.length === 0) super(fixedMs);
+                else super(...args);
+            }
+            static now() { return fixedMs; }
+        }
+        w.Date = FixedDate;
+        w.__test.setChildrenData([{
+            ...overdueChild('a', 6),
+            checked_out_at_ms: fixedMs - 6 * 60 * 1000
+        }]);
+        w.updateUI();
+        w.__test.updateAllTimes();
+
+        const mutations = [];
+        const watcher = new w.MutationObserver((records) => {
+            for (const record of records) {
+                mutations.push(`${record.type}:${record.attributeName || ''}`);
+            }
+        });
+        watcher.observe(w.document.body, {
+            subtree: true, childList: true, attributes: true, characterData: true
+        });
+        w.__test.updateAllTimes();
+        await Promise.resolve();
+        watcher.disconnect();
+
+        expect(mutations).toEqual([]);
     });
 
     it('closes the overdue sheet when clicking the backdrop', async () => {
