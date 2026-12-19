@@ -18,7 +18,9 @@ import {
 import {
   normalizeCheckoutsResponse,
   prepareChildren,
-  getOverdueChildren
+  getOverdueChildren,
+  getOverdueChildrenKey,
+  isChildOverdue
 } from './lib/api.js';
 import {
   buildLocationGroupSearch,
@@ -160,6 +162,34 @@ describe('checkouts-preact core', () => {
     ]);
 
     expect(getOverdueChildren(children, () => false, now).map(getChildId)).toEqual(['pc:five']);
+  });
+
+  it('derives the overdue membership key with the same predicate', () => {
+    const now = Date.parse('2026-01-15T12:00:00Z');
+    const children = prepareChildren([
+      child({ planning_center_id: 'overdue', checked_out_at: '2026-01-15T11:54:00Z' }),
+      child({
+        planning_center_id: 'confirmed',
+        checked_out_at: '2026-01-15T11:50:00Z',
+        checked_out_confirmed_at: '2026-01-15T11:51:00Z'
+      }),
+      child({ planning_center_id: 'fresh', checked_out_at: '2026-01-15T11:59:00Z' })
+    ]);
+    const isConfirmed = (row) => Boolean(row.checked_out_confirmed_at);
+
+    const overdue = children.find((row) => getChildId(row) === 'pc:overdue');
+    const fresh = children.find((row) => getChildId(row) === 'pc:fresh');
+    expect(getOverdueChildrenKey(children, isConfirmed, now)).toBe('pc:overdue');
+    expect(getOverdueChildrenKey(children, () => true, now)).toBe('');
+    expect(isChildOverdue(overdue, isConfirmed, now)).toBe(true);
+    expect(isChildOverdue(fresh, isConfirmed, now)).toBe(false);
+    expect(
+      isChildOverdue(
+        { checked_out_at_ms: now - 5 * 60_000 + 1 },
+        () => false,
+        now
+      )
+    ).toBe(false);
   });
 
   it('normalizes missing/invalid payloads to an empty list', () => {

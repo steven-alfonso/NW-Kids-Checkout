@@ -10,7 +10,7 @@ Covered here:
 - overdue sheet `aria-modal`, Tab/Shift+Tab trap, background `inert`, and
   focus return/fallback
 - new-child flash lifecycle (`child-card-flash` for four seconds)
-- badge jiggle when the overdue count rises
+- badge jiggle when the overdue count rises, zeroes, and rises again
 - expanded-search height re-measure when location groups arrive late
 - collapsed search controls leave the tab order and accessibility tree, and
   return when expanded
@@ -24,6 +24,6 @@ Not ported from the deleted vanilla unit suite (and still uncovered):
   viewport test
 - the no-JS fallback (Playwright's `javaScriptEnabled: false` does not parse
   `<noscript>` markup in Chromium)
-- the full timing of the badge jiggle animation and repeated re-triggers
+- the animation frame timing of the badge jiggle
 - missing-id confirmation warning/error logging (the conformance suite asserts
   the visible revert, not the console output)

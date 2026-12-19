@@ -19,7 +19,8 @@ import {
 } from './lib/identity.js';
 import {
   prepareChildren,
-  getOverdueChildren
+  getOverdueChildren,
+  getOverdueChildrenKey
 } from './lib/api.js';
 import {
   buildLocationGroupSearch,
@@ -137,10 +138,13 @@ export function App() {
   const overdueKeyRef = useRef('');
 
   useLayoutEffect(() => {
-    overdueKeyRef.current = liveOverdue.map(getChildId).join('|');
+    overdueKeyRef.current = getOverdueChildrenKey(
+      children,
+      isConfirmed,
+      Date.now()
+    );
     const update = () => {
-      const rows = getOverdueChildren(children, isConfirmed, Date.now());
-      const key = rows.map(getChildId).join('|');
+      const key = getOverdueChildrenKey(children, isConfirmed, Date.now());
       if (key !== overdueKeyRef.current) {
         overdueKeyRef.current = key;
         setOverdueEpoch((value) => value + 1);
@@ -769,7 +773,7 @@ export function App() {
     const badge = badgeRef.current;
     // Only restarting an animation already on screen needs a reflow. The first
     // 0 -> N appearance just adds the class.
-    if (previous > 0 || badge.classList.contains('overdue-badge-jiggle')) {
+    if (badge.classList.contains('overdue-badge-jiggle')) {
       badge.classList.remove('overdue-badge-jiggle');
       void badge.offsetWidth;
     }
@@ -789,6 +793,8 @@ export function App() {
     setDrawerRows([]);
     setDrawerCount(0);
     setPollFailed(false);
+    lastBadgeCount.current = 0;
+    badgeRef.current?.classList.remove('overdue-badge-jiggle');
     if (overdueOpenRef.current) closeOverdueSheet();
   }
 

@@ -166,6 +166,71 @@ test('jiggles the badge when the overdue count rises', async ({
   await expect(badge).toHaveClass(/overdue-badge-jiggle/);
 });
 
+test('drops the badge jiggle on zero and only reflows to restart a visible animation', async ({
+  page
+}, testInfo) => {
+  await openBoard(page, testInfo);
+  const badge = page.locator('#overdue-badge');
+  const preview = (children) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent('checkouts-preview', { detail }));
+    }, children);
+
+  const noOverdue = [
+    makeChild({
+      planning_center_id: 'fresh',
+      checked_out_at: minutesAgo(0.5)
+    })
+  ];
+  const oneOverdue = [
+    makeChild({
+      planning_center_id: 'overdue',
+      checked_out_at: minutesAgo(6)
+    })
+  ];
+  const twoOverdue = [
+    makeChild({
+      planning_center_id: 'overdue',
+      checked_out_at: minutesAgo(6)
+    }),
+    makeChild({
+      planning_center_id: 'late',
+      checked_out_at: minutesAgo(7)
+    })
+  ];
+
+  await preview(noOverdue);
+  await expect(badge).toBeHidden();
+  await expect(badge).not.toHaveClass(/overdue-badge-jiggle/);
+
+  await page.evaluate(() => {
+    const element = document.getElementById('overdue-badge');
+    window.__jiggleReads = 0;
+    window.__jiggleClassAtRead = [];
+    Object.defineProperty(element, 'offsetWidth', {
+      configurable: true,
+      get() {
+        window.__jiggleReads += 1;
+        window.__jiggleClassAtRead.push(
+          element.classList.contains('overdue-badge-jiggle')
+        );
+        return 0;
+      }
+    });
+  });
+
+  await preview(oneOverdue);
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveClass(/overdue-badge-jiggle/);
+  expect(await page.evaluate(() => window.__jiggleReads)).toBe(0);
+
+  await preview(twoOverdue);
+  await expect(badge).toHaveText('2 overdue. Tap to view');
+  await expect(badge).toHaveClass(/overdue-badge-jiggle/);
+  expect(await page.evaluate(() => window.__jiggleReads)).toBe(1);
+  expect(await page.evaluate(() => window.__jiggleClassAtRead)).toEqual([false]);
+});
+
 test('re-measures the expanded search when location groups arrive late', async ({
   page
 }, testInfo) => {
