@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { normalizeCheckoutsResponse } from '../api.js';
 import { getLocationGroupColor, overdueGroupLabel, GRAY_UNASSIGNED } from '../groups.js';
-import { compareByCheckoutId, getChildId } from '../identity.js';
+import { compareByCheckoutId, getChildId, reconcileChildren } from '../identity.js';
 import { readMenuHtml } from '../menu.js';
 import {
     allGroupsSelected,
@@ -81,6 +81,27 @@ describe('identity', () => {
         expect(compareByCheckoutId(a, b)).toBeLessThan(0);
         expect(compareByCheckoutId(b, a)).toBeGreaterThan(0);
         expect(compareByCheckoutId(a, a)).toBe(0);
+    });
+
+    it('reuses unchanged rows across polls', () => {
+        const previous = [
+            { planning_center_id: 'a', first_name: 'Ada', checked_out_at_ms: 1 },
+            { planning_center_id: 'b', first_name: 'Bea', checked_out_at_ms: 2 }
+        ];
+        const identical = [
+            { planning_center_id: 'a', first_name: 'Ada', checked_out_at_ms: 1 },
+            { planning_center_id: 'b', first_name: 'Bea', checked_out_at_ms: 2 }
+        ];
+        expect(reconcileChildren(previous, identical)).toBe(previous);
+
+        const renamed = [
+            { planning_center_id: 'a', first_name: 'Grace', checked_out_at_ms: 1 },
+            identical[1]
+        ];
+        const merged = reconcileChildren(previous, renamed);
+        expect(merged).not.toBe(previous);
+        expect(merged[0]).toBe(renamed[0]);
+        expect(merged[1]).toBe(previous[1]);
     });
 });
 

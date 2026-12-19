@@ -50,6 +50,7 @@
     let badgeJiggle = $state(false);
 
     let childrenListEl;
+    let badgeEl;
 
     // The sheet is a presentational component; resolve its contract ids here
     // so focus and viewport code does not depend on component refs.
@@ -70,6 +71,7 @@
     let returnFocus = null;
     let bodyScrollLock = null;
     let lastOverdueCount = 0;
+    let jiggleTimer = null;
 
     const FOCUSABLE_SELECTOR = [
         'a[href]',
@@ -83,15 +85,21 @@
     const selection = $derived(readSelection(urlSearch, locationGroups));
     const hasGroupFilter = $derived(selectionHasFilter(selection));
 
+    function isChildOverdue(child, now) {
+        return Boolean(
+            child.checked_out_at_ms &&
+                !isChildConfirmed(child) &&
+                isOverdueAt(child.checked_out_at_ms, now)
+        );
+    }
+
     // Count without building and sorting the row list. The badge is visible
     // every tick; only the open drawer needs the rows.
     const overdueCount = $derived.by(() => {
         const now = nowMs;
         let count = 0;
         for (const child of childrenData) {
-            if (!child.checked_out_at_ms) continue;
-            if (isChildConfirmed(child)) continue;
-            if (isOverdueAt(child.checked_out_at_ms, now)) count += 1;
+            if (isChildOverdue(child, now)) count += 1;
         }
         return count;
     });
@@ -99,12 +107,7 @@
     function getLiveOverdue(now = Date.now()) {
         // childrenData is already ordered newest-first, so filtering preserves
         // the drawer order without sorting.
-        return childrenData.filter(
-            (child) =>
-                child.checked_out_at_ms &&
-                !isChildConfirmed(child) &&
-                isOverdueAt(child.checked_out_at_ms, now)
-        );
+        return childrenData.filter((child) => isChildOverdue(child, now));
     }
 
     const visibleChildren = $derived.by(() => {
@@ -732,21 +735,45 @@
         }
     }
 
-    $effect(() => {
-        const count = overdueCount;
-        if (count > lastOverdueCount) {
-            badgeJiggle = true;
-            const timer = setTimeout(() => {
-                badgeJiggle = false;
-            }, 1000);
-            lastOverdueCount = count;
-            return () => {
-                clearTimeout(timer);
-                badgeJiggle = false;
-            };
+    function stopJiggle() {
+        if (jiggleTimer) {
+            clearTimeout(jiggleTimer);
+            jiggleTimer = null;
         }
         badgeJiggle = false;
+        badgeEl?.classList.remove('overdue-badge-jiggle');
+    }
+
+    function startJiggle(restart) {
+        if (restart && badgeEl?.classList.contains('overdue-badge-jiggle')) {
+            badgeEl.classList.remove('overdue-badge-jiggle');
+            void badgeEl.offsetWidth;
+        }
+        badgeJiggle = true;
+        badgeEl?.classList.add('overdue-badge-jiggle');
+        if (jiggleTimer) clearTimeout(jiggleTimer);
+        jiggleTimer = setTimeout(() => {
+            jiggleTimer = null;
+            badgeJiggle = false;
+            badgeEl?.classList.remove('overdue-badge-jiggle');
+        }, 1000);
+    }
+
+    $effect(() => {
+        const count = overdueCount;
+        if (count === 0) {
+            lastOverdueCount = 0;
+            stopJiggle();
+            return;
+        }
+        if (count > lastOverdueCount) {
+            const restart = lastOverdueCount > 0;
+            lastOverdueCount = count;
+            startJiggle(restart);
+            return;
+        }
         lastOverdueCount = count;
+        stopJiggle();
     });
 
     // The back/forward cache restores the pre-navigation DOM, including child
@@ -763,6 +790,8 @@
         sheetCount = 0;
         sheetSnapshotIds = new Set();
         pollFailed = false;
+        lastOverdueCount = 0;
+        stopJiggle();
         if (sheetOpen) closeSheet();
     }
 
@@ -824,6 +853,7 @@
             window.removeEventListener('checkouts-preview', onPreview);
             if (fetchController) fetchController.abort();
             if (flashTimeoutId) clearTimeout(flashTimeoutId);
+            if (jiggleTimer) clearTimeout(jiggleTimer);
         };
     });
 </script>
@@ -1074,6 +1104,7 @@
 <!-- Overdue floating badge (phone-friendly, zero cost when no overdue) -->
 <button
     id="overdue-badge"
+    bind:this={badgeEl}
     type="button"
     inert={sheetOpen ? true : undefined}
     class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-full bg-red-600 text-white px-5 py-2.5 text-sm font-bold shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-red-700 active:bg-red-700 transition-colors cursor-pointer whitespace-nowrap w-max"
