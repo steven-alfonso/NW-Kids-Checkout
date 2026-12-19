@@ -10,7 +10,8 @@ import { Portal } from '@solidjs/web';
 import { ClockContext } from './clock.js';
 import {
   CONFIRM_OVERRIDE_TTL_MS,
-  FLASH_RESET_DELAY_MS
+  FLASH_RESET_DELAY_MS,
+  OVERDUE_MINUTES
 } from './lib/time.js';
 import {
   compareByCheckoutId,
@@ -150,10 +151,22 @@ export function App(props) {
   // themselves stay snapshotted until close. A failed poll keeps the last
   // rows, so the count falls back to the retained rows.
   const sheetCount = createMemo(() => {
-    if (!overdueOpen()) return 0;
     if (pollFailed()) return sheetRows().length;
-    const liveIds = new Set(liveOverdue().map(getChildId));
-    return snapshotIds().filter((id) => liveIds.has(id)).length;
+    const snapshot = snapshotIds();
+    if (snapshot.length === 0) return 0;
+    // Count live overdue children among the snapshotted ids without
+    // materialising and sorting liveOverdue while the sheet is closed.
+    const ids = new Set(snapshot);
+    const now = nowMs();
+    const cutoff = OVERDUE_MINUTES * 60 * 1000;
+    let count = 0;
+    for (const child of children()) {
+      if (!ids.has(getChildId(child))) continue;
+      if (!child.checked_out_at_ms) continue;
+      if (isConfirmed(child)) continue;
+      if (now - child.checked_out_at_ms >= cutoff) count += 1;
+    }
+    return count;
   });
 
   const selectAllLabel = createMemo(() =>
