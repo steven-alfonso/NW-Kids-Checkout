@@ -742,7 +742,7 @@ export function App(props) {
     () => overdueCount(),
     (count, previous) => {
       if (previous === undefined || count <= previous || !badgeEl) return;
-      if (previous > 0) {
+      if (previous > 0 || badgeEl.classList.contains('overdue-badge-jiggle')) {
         badgeEl.classList.remove('overdue-badge-jiggle');
         void badgeEl.offsetWidth;
       }
