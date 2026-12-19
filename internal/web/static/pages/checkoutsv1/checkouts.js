@@ -240,29 +240,28 @@ function isChildConfirmed(child) {
     return Boolean(child.checked_out_confirmed_at);
 }
 
+function isChildOverdue(child, nowMs) {
+    if (!child.checked_out_at_ms) return false;
+    if (isChildConfirmed(child)) return false;
+    return nowMs - child.checked_out_at_ms >= OVERDUE_MINUTES * 60 * 1000;
+}
+
 function countOverdueChildren(nowMs) {
     const now = typeof nowMs === 'number' ? nowMs : Date.now();
-    const cutoff = OVERDUE_MINUTES * 60 * 1000;
     let count = 0;
     for (const child of childrenData) {
-        if (!child.checked_out_at_ms) continue;
-        if (isChildConfirmed(child)) continue;
-        if (now - child.checked_out_at_ms >= cutoff) count += 1;
+        if (isChildOverdue(child, now)) count += 1;
     }
     return count;
 }
 
 function getOverdueChildren(nowMs) {
     const now = typeof nowMs === 'number' ? nowMs : Date.now();
-    const cutoff = OVERDUE_MINUTES * 60 * 1000;
-    return childrenData.filter((child) => {
-        if (!child.checked_out_at_ms) return false;
-        if (isChildConfirmed(child)) return false;
-        return now - child.checked_out_at_ms >= cutoff;
-    // Newest first: the child who was handed over most recently is the one most
-    // likely to still be standing there, and it is also what makes the drawer
-    // stable. See the snapshot note in updateOverdueUI.
-    }).sort((a, b) => (b.checked_out_at_ms - a.checked_out_at_ms) || compareByCheckoutId(a, b));
+    return childrenData.filter((child) => isChildOverdue(child, now))
+        // Newest first: the child who was handed over most recently is the one
+        // most likely to still be standing there, and it is also what makes the
+        // drawer stable. See the snapshot note in updateOverdueUI.
+        .sort((a, b) => (b.checked_out_at_ms - a.checked_out_at_ms) || compareByCheckoutId(a, b));
 }
 
 // Signature over everything renderOverdueSheet bakes into a row that is not
@@ -370,12 +369,12 @@ function renderOverdueSheet(overdue) {
     cacheChildTimeElements(dom.overdueSheetList);
 }
 
-function jiggleOverdueBadge(restart = false) {
+function jiggleOverdueBadge() {
     if (!dom.overdueBadge) return;
-    // Restarting an animation already on screen needs a reflow. On the initial
-    // 0 -> N appearance the class is absent, so adding it is enough and the
-    // read of offsetWidth is a forced synchronous layout we can skip.
-    if (restart || dom.overdueBadge.classList.contains('overdue-badge-jiggle')) {
+    // Restarting an animation already on screen needs a reflow. Adding the
+    // class to a badge that does not carry it starts the animation on its own,
+    // so the read of offsetWidth would be a needless forced synchronous layout.
+    if (dom.overdueBadge.classList.contains('overdue-badge-jiggle')) {
         dom.overdueBadge.classList.remove('overdue-badge-jiggle');
         void dom.overdueBadge.offsetWidth;
     }
@@ -392,12 +391,18 @@ function updateOverdueUI() {
         if (dom.overdueBadge.textContent !== nextText) dom.overdueBadge.textContent = nextText;
         if (count > 0) {
             if (dom.overdueBadge.classList.contains('hidden')) dom.overdueBadge.classList.remove('hidden');
-            if (count > lastOverdueCount) jiggleOverdueBadge(lastOverdueCount > 0);
+            if (count > lastOverdueCount) jiggleOverdueBadge();
         } else {
             if (!dom.overdueBadge.classList.contains('hidden')) dom.overdueBadge.classList.add('hidden');
+            // Drop the animation class while the badge is display:none: the
+            // animation has already ended, and leaving the class on would make
+            // the next 0 -> N show read offsetWidth and force a reflow again.
+            if (dom.overdueBadge.classList.contains('overdue-badge-jiggle')) {
+                dom.overdueBadge.classList.remove('overdue-badge-jiggle');
+            }
             // Defer only the auto-close, so confirmed rows stay visible until
             // the reader dismisses the drawer.
-            if (!isOverdueSheetOpen) {
+            if (!isOverdueSheetOpen && dom.overdueSheet && !dom.overdueSheet.classList.contains('translate-y-full')) {
                 closeOverdueSheet();
             }
         }
@@ -1296,7 +1301,18 @@ function renderChildren(children, nowMs, searchActive) {
         const flashClass = flashChildIds.has(childId) ? ' child-card-flash' : '';
         const barColor = getLocationGroupColor(child.location_group_id);
 
-        return `<div class="bg-white rounded-lg shadow-[0_0_10px_rgba(0,0,0,0.25)] flex${flashClass}"><div class="rounded-l-lg" style="background-color:${barColor}; width:6px; flex-shrink:0" aria-hidden="true"></div><div class="flex-1 py-2.5 px-4 flex flex-col justify-center"><div class="font-bold text-gray-800 text-2xl mb-0">${name}${starMarkup}</div><div class="flex justify-between items-center"><div class="text-black text-xl">${code}</div><div class="flex items-center gap-3"><div class="text-white transition-colors duration-1000 px-1.5 py-0 rounded-md text-base child-time ${getTimePillClass(checkedOutAtMs, confirmed, nowMs)}" data-child-id="${childId}">${calculateMinutesAgoFromTimestamp(checkedOutAtMs, nowMs)}</div><label class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none" data-confirmed-label data-confirmed-state="${confirmed ? 'confirmed' : 'unconfirmed'}"><input type="checkbox" class="sr-only child-confirmed-checkbox" aria-label="Mark ${name} as confirmed" data-child-id="${childId}" data-planning-center-id="${planningCenterId}" data-public-id="${publicId}" data-source="${source}" ${confirmed ? 'checked' : ''}><img src="${CONFIRMED_ICON_SRC}" alt="" class="h-10 w-10 block" data-confirmed-icon></label></div></div></div></div>`;
+        return `<div class="bg-white rounded-lg shadow-[0_0_10px_rgba(0,0,0,0.25)] flex${flashClass}">` +
+            `<div class="rounded-l-lg" style="background-color:${barColor}; width:6px; flex-shrink:0" aria-hidden="true"></div>` +
+            `<div class="flex-1 py-2.5 px-4 flex flex-col justify-center">` +
+            `<div class="font-bold text-gray-800 text-2xl mb-0">${name}${starMarkup}</div>` +
+            `<div class="flex justify-between items-center">` +
+            `<div class="text-black text-xl">${code}</div>` +
+            `<div class="flex items-center gap-3">` +
+            `<div class="text-white transition-colors duration-1000 px-1.5 py-0 rounded-md text-base child-time ${getTimePillClass(checkedOutAtMs, confirmed, nowMs)}" data-child-id="${childId}">${calculateMinutesAgoFromTimestamp(checkedOutAtMs, nowMs)}</div>` +
+            `<label class="relative flex items-center text-xs text-gray-600 cursor-pointer leading-none" data-confirmed-label data-confirmed-state="${confirmed ? 'confirmed' : 'unconfirmed'}">` +
+            `<input type="checkbox" class="sr-only child-confirmed-checkbox" aria-label="Mark ${name} as confirmed" data-child-id="${childId}" data-planning-center-id="${planningCenterId}" data-public-id="${publicId}" data-source="${source}" ${confirmed ? 'checked' : ''}>` +
+            `<img src="${CONFIRMED_ICON_SRC}" alt="" class="h-10 w-10 block" data-confirmed-icon>` +
+            `</label></div></div></div></div>`;
     }).join('');
 }
 
@@ -1323,7 +1339,9 @@ function updateCurrentTime() {
     }
     const now = new Date();
     const timeString = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    dom.currentTime.textContent = timeString;
+    if (dom.currentTime.textContent !== timeString) {
+        dom.currentTime.textContent = timeString;
+    }
 }
 
 // Function to update all times (current time and minutes ago)
@@ -1364,6 +1382,7 @@ function resetBoardState() {
     if (countEl) countEl.textContent = 'No overdue';
     if (dom.overdueBadge) {
         dom.overdueBadge.classList.add('hidden');
+        dom.overdueBadge.classList.remove('overdue-badge-jiggle');
         dom.overdueBadge.textContent = 'overdue';
         dom.overdueBadge.setAttribute('aria-label', 'No overdue checkouts');
     }
