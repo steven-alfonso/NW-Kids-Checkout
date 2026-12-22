@@ -472,7 +472,10 @@ function updateOverdueUI() {
             // Count the live overdue children, not the rows on screen, so this
             // agrees with the badge right above it rather than counting
             // tombstones.
-            if (countEl) countEl.textContent = count > 0 ? `${count} overdue` : 'No overdue';
+            if (countEl) {
+                const nextCount = count > 0 ? `${count} overdue` : 'No overdue';
+                if (countEl.textContent !== nextCount) countEl.textContent = nextCount;
+            }
         }
         return;
     }

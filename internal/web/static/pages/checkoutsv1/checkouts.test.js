@@ -1061,7 +1061,7 @@ describe('checkoutsv1/checkouts', () => {
 
     function overdueBadgeWindow() {
         return loadWindow({
-            html: '<!doctype html><html><body><div id="children-list"></div><button id="overdue-badge" class="hidden"></button><div id="overdue-sheet" class="translate-y-full"></div><div id="overdue-sheet-backdrop" class="hidden"></div><div id="overdue-sheet-list"></div></body></html>',
+            html: '<!doctype html><html><body><span id="current-time"></span><div id="children-list"></div><button id="overdue-badge" class="hidden"></button><div id="overdue-sheet" class="translate-y-full"></div><div id="overdue-sheet-backdrop" class="hidden"></div><span id="overdue-sheet-count"></span><div id="overdue-sheet-list"></div></body></html>',
             fetchImpl: async () => ({ ok: true, json: async () => [] })
         });
     }
@@ -1193,27 +1193,49 @@ describe('checkoutsv1/checkouts', () => {
             static now() { return fixedMs; }
         }
         w.Date = FixedDate;
-        w.__test.setChildrenData([{
+        const overdue = {
             ...overdueChild('a', 6),
             checked_out_at_ms: fixedMs - 6 * 60 * 1000
-        }]);
+        };
+        w.__test.setChildrenData([overdue]);
         w.updateUI();
         w.__test.updateAllTimes();
 
-        const mutations = [];
-        const watcher = new w.MutationObserver((records) => {
-            for (const record of records) {
-                mutations.push(`${record.type}:${record.attributeName || ''}`);
-            }
-        });
-        watcher.observe(w.document.body, {
-            subtree: true, childList: true, attributes: true, characterData: true
-        });
-        w.__test.updateAllTimes();
-        await Promise.resolve();
-        watcher.disconnect();
+        const mutationsOnNextTick = async () => {
+            const mutations = [];
+            const watcher = new w.MutationObserver((records) => {
+                for (const record of records) {
+                    mutations.push(`${record.type}:${record.attributeName || ''}`);
+                }
+            });
+            watcher.observe(w.document.body, {
+                subtree: true, childList: true, attributes: true, characterData: true
+            });
+            w.__test.updateAllTimes();
+            await Promise.resolve();
+            watcher.disconnect();
+            return mutations;
+        };
 
-        expect(mutations).toEqual([]);
+        // Drawer closed, one overdue (badge visible).
+        expect(await mutationsOnNextTick()).toEqual([]);
+
+        // Drawer closed, count drops to zero.
+        w.__test.setChildrenData([]);
+        w.updateUI();
+        expect(await mutationsOnNextTick()).toEqual([]);
+
+        // Drawer open, one overdue row.
+        w.__test.setChildrenData([overdue]);
+        w.updateUI();
+        w.openOverdueSheet();
+        expect(await mutationsOnNextTick()).toEqual([]);
+
+        // Drawer open, count drops to zero: header switches to "No overdue".
+        w.__test.setChildrenData([]);
+        w.updateOverdueUI();
+        expect(await mutationsOnNextTick()).toEqual([]);
+        w.closeOverdueSheet();
     });
 
     it('closes the overdue sheet when clicking the backdrop', async () => {
